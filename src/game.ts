@@ -3,9 +3,10 @@ import { type App, Screen } from './app';
 import * as assets from './assets';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
 import * as C from './config';
+import type { Ammo, Hazard } from './arcadeArt';
 import {
-  BOSS_TYPES, type Boss, Bullet, Drone, Effect, type Enemy, EnemyShot, Fighter, Ace, Fireball, Gunship, Missile, Particles,
-  Player, POWERUPS, PowerUp, Ring, Rocket, type HitResult, touching, touchingCore,
+  Patrol, StageBoss, type Boss, Bullet, Drone, Effect, type Enemy, EnemyShot, Fighter, Ace, Fireball, Gunship, Missile, Particles,
+  Player, PatternShot, POWERUPS, PowerUp, Ring, Rocket, type HitResult, touching, touchingCore,
 } from './entities';
 import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round } from './gfx';
 import type { Painter } from './painter';
@@ -47,7 +48,8 @@ export class GameScreen extends Screen {
 
   score = 0;
   kills = 0;
-  ringsCollected = 0;
+  coinsCollected = 0;
+  private lootIndex = 0;
   private shotsFired = 0;
   private shotsHit = 0;
   private multiplier = 1.0;
@@ -81,7 +83,6 @@ export class GameScreen extends Screen {
   private deadTimer: number | null = null;  // counts down after the player explodes
 
   private healthBox: HudBox;
-  private energyBox: HudBox;
   private statusBox: HudBox;
 
   constructor(app: App, difficulty: C.Difficulty, readonly startStage = 0) {
@@ -94,9 +95,7 @@ export class GameScreen extends Screen {
     this.wave = startStage * C.BOSS_EVERY;
     this.player.weapon = C.EXPECTED_LEVEL[this.wave + 1] ?? C.MAX_WEAPON_LEVEL;
 
-    const barX = C.WIDTH - C.HUD_BAR_W - 20;
-    this.healthBox = new HudBox(new Rect(barX, C.HEIGHT - 2 * C.HUD_BAR_H - 20, C.HUD_BAR_W + 4, C.HUD_BAR_H + 4));
-    this.energyBox = new HudBox(new Rect(barX, C.HEIGHT - C.HUD_BAR_H - 12, C.HUD_BAR_W + 4, C.HUD_BAR_H + 4));
+    this.healthBox = new HudBox(new Rect(8, C.HEIGHT - 88, 118, 16));
     this.statusBox = new HudBox(new Rect(8, C.HEIGHT - 72, 170, 66));
     this.nextWave();
   }
@@ -188,17 +187,23 @@ export class GameScreen extends Screen {
     const stage = Math.floor((n - 1) / C.BOSS_EVERY) % C.STAGES.length;
     const plan: [number, string][] = [];
     let t = 1.0;
-    const gap = Math.max(0.45, 1.15 - 0.06 * n);
-    for (let i = 0; i < Math.min(6 + 2 * n, 30); i++) {
-      plan.push([t, 'fighter']);
+    // Substitute patrols for existing slots, and cap concurrent formations on long runs.
+    const pressure = Math.min(n, 14);
+    const gap = Math.max(0.53, 1.15 - 0.06 * pressure);
+    const roster = C.STAGES[stage].patrol;
+    const wave = n % C.BOSS_EVERY;
+    let index = wave - 1;
+    for (let i = 0; i < Math.min(6 + 2 * pressure, 28); i++) {
+      const special = i % 5 === 2 && (n > 1 || i === 2);
+      plan.push([t, special ? roster[index++ % roster.length] : 'fighter']);
       t += gap * rand(0.7, 1.3);
     }
     const add = (count: number, kind: string, from: number, to: number): void => {
       for (let i = 0; i < count; i++) plan.push([rand(from, to), kind]);
     };
-    if (n >= 2) add(Math.floor((n + 1) / 2) + (stage === 1 ? 1 : 0), 'drones', 2.0, t);
-    if (n >= 3) add(1 + Math.floor((n - 3) / 4) + (stage === 2 ? 1 : 0), 'gunship', 3.0, Math.max(3.5, t * 0.8));
-    if (n >= 4) add(1 + Math.floor(n / 9) + (stage === 1 ? 1 : 0), 'ace', 2.0, Math.max(2.5, t * 0.7));
+    if (n >= 2) add(Math.min(4, Math.floor((n + 1) / 2)) + (stage === 1 ? 1 : 0), 'drones', 2, t);
+    if (n >= 3) add(Math.min(2, 1 + Math.floor((n - 3) / 4)) + (stage === 2 ? 1 : 0), 'gunship', 3, Math.max(3.5, t * 0.8));
+    if (n >= 4) add(1 + Number(n >= 9 || stage === 1), 'ace', 2, Math.max(2.5, t * 0.7));
     return plan.sort((a, b) => a[0] - b[0]);
   }
 
@@ -220,16 +225,28 @@ export class GameScreen extends Screen {
     } else if (kind === 'gunship') {
       const growth = Math.min(1.5, 1 + 0.05 * (this.wave - 3));
       this.enemies.push(new Gunship(rand(80, C.WIDTH - 80), round(C.GUNSHIP.hp * hp * growth)));
+    } else if (Object.prototype.hasOwnProperty.call(C.PATROLS, kind)) {
+      const key = kind as C.PatrolKey;
+      this.enemies.push(new Patrol(key, rand(92, C.WIDTH - 92), round(C.PATROLS[key].hp * hp)));
     } else if (kind === 'boss') {
       const key = C.STAGES[this.stage].boss;
-      this.boss = new BOSS_TYPES[key](round(C.BOSSES[key].hp * hp));
+      this.boss = new StageBoss(key, round(C.BOSSES[key].hp * hp));
       this.bossGhost = this.boss.maxHp;
       this.enemies.push(this.boss);
     }
   }
 
-  /** The Carrier boss sends out a squadron from its deck. */
-  launchDrones(carrier: Boss, count: number): void {
+  /** A carrier sends out a squadron from its deck. */
+  launchEscort(port: Vec, side: number, dart: boolean): void {
+    const hp = Math.max(1, round((dart ? C.PATROLS.dart.hp : C.DRONE.hp) * this.enemyHp));
+    const unit = dart ? new Patrol('dart', port.x, hp)
+      : new Drone(port.x, port.y, hp, side < 0 ? Math.PI : 0);
+    unit.pos.y = port.y;
+    unit.sync();
+    this.enemies.push(unit);
+  }
+
+  launchDrones(carrier: Enemy, count: number): void {
     const hp = Math.max(1, round(C.DRONE.hp * this.enemyHp));
     const deck = carrier.pos.plus(0, carrier.rect.h / 2 - 10);
     for (let i = 0; i < count; i++) {
@@ -270,8 +287,16 @@ export class GameScreen extends Screen {
     this.fireTimer -= dt;
     if (this.fireTimer <= 0) {
       this.fireTimer = Math.max(0, this.fireTimer + interval);
-      for (const [dx, angle] of C.WEAPON_PATTERNS[p.weapon]) {
-        this.bullets.push(new Bullet(p.pos.x + dx, p.rect.top + 8, angle));
+      const pattern = C.WEAPON_PATTERNS[p.weapon];
+      const volley = Math.floor(this.shotsFired / pattern.length);
+      for (const [dx, angle] of pattern) {
+        // POWER adds ammo to the existing streams. The starter gun stays classic.
+        let ammo: Ammo = 'bolt';
+        if (p.weapon === 5 && dx === 0) ammo = 'lance';
+        else if (p.weapon >= 3 && angle !== 0) ammo = 'wave';
+        else if (p.weapon >= 4 && Math.abs(dx) === 15) ammo = 'burst';
+        else if (p.weapon >= 2 && volley % 3 === 2) ammo = 'lance';
+        this.bullets.push(new Bullet(p.pos.x + dx, p.rect.top + 8, angle, ammo));
         this.shotsFired += 1;
       }
       this.muzzle = 0.04;
@@ -310,6 +335,13 @@ export class GameScreen extends Screen {
     this.enemySound('enemy_shoot');
   }
 
+  firePattern(pos: Vec, kind: Hazard, angle: number, bend = 1): void {
+    if (this.deadTimer !== null) return;
+    const speed = kind === 'shard' ? 205 : 175;
+    this.shots.push(new PatternShot(pos, Vec.polar(speed * this.shotSpeed, angle), kind, bend));
+    this.enemySound('enemy_shoot');
+  }
+
   fireRing(pos: Vec, count: number): void {
     if (this.deadTimer !== null) return;
     const speed = C.ENEMY_BULLET_SPEED * 0.8 * this.shotSpeed;
@@ -341,7 +373,10 @@ export class GameScreen extends Screen {
       for (let i = 0; i < count; i++) {
         const off = inner + (outer - inner) * (count > 1 ? i / (count - 1) : 0.5);
         // 90 degrees is straight down; a positive offset swings toward that wing's side
-        this.shots.push(new Fireball(wing, Vec.polar(speed, 90 - side * off), C.ORB_DAMAGE));
+        // The new wings reach the screen edges. Sweep inward so the old
+        // spinning fireballs stay in play instead of immediately disappearing.
+        const angle = unit.size === 'boss' ? 90 + side * (off - 12) : 90 - side * off;
+        this.shots.push(new Fireball(wing, Vec.polar(speed, angle), C.ORB_DAMAGE));
       }
     }
     this.enemySound('enemy_shoot');
@@ -411,6 +446,14 @@ export class GameScreen extends Screen {
         bullet.explode();
         this.shotsHit += 1;
         this.hurtEnemy(target, bullet.damage);
+        if (bullet.ammo === 'burst') {
+          this.particles.burst(bullet.pos.x, bullet.pos.y, C.HIGHLIGHT, 8, 125, 0.18);
+          for (const other of enemies) {
+            if (other !== target && other.alive && other.pos.distSq(bullet.pos) < 65 ** 2) {
+              this.hurtEnemy(other, 2);
+            }
+          }
+        }
       }
     }
     for (const missile of this.missiles) {
@@ -442,7 +485,7 @@ export class GameScreen extends Screen {
     for (const ring of this.rings) {
       if (ring.alive && reach.overlaps(ring.rect)) {
         ring.kill();
-        this.collectRing();
+        this.collectRing(ring.coin);
       }
     }
     for (const powerup of this.powerups) {
@@ -483,10 +526,10 @@ export class GameScreen extends Screen {
   private hurtEnemy(enemy: Enemy, amount: number): void {
     if (!enemy.alive || enemy.invulnerable) return;
     if (enemy === this.boss) {
-      // The boss sheds a ring for every 2% of its health you knock off.
+      // The boss sheds a pickup for every 8% of its health you knock off.
       const boss = this.boss;
       boss.ringDamage += amount;
-      const step = boss.maxHp * 0.02;
+      const step = boss.maxHp * 0.08;
       while (boss.ringDamage >= step) {
         boss.ringDamage -= step;
         this.spawnRings(boss.pos.plus(rand(-40, 40), boss.rect.h / 2 - 20), 1);
@@ -537,7 +580,7 @@ export class GameScreen extends Screen {
     const points = this.points(enemy.score);
     this.score += points;
     this.popup(String(points), this.multiplier < 2 ? C.WHITE : C.HIGHLIGHT, pos.x, pos.y);
-    this.spawnRings(pos, enemy.rings);
+    this.spawnRings(pos, Math.min(5, Math.ceil(enemy.rings / 2)));
 
     if (enemy.size === 'boss') {
       this.drop('heal', pos.plus(-40, 0));
@@ -554,7 +597,7 @@ export class GameScreen extends Screen {
   /** The boss changed phase: its shots turn into rings and it drops a power-up. */
   bossPhaseBreak(boss: Boss): void {
     this.cancelShots(true);
-    this.spawnRings(boss.pos, C.BOSS.phase_rings);
+    this.spawnRings(boss.pos, Math.ceil(C.BOSS.phase_rings / 2));
     for (let i = 0; i < 4; i++) {
       this.effects.push(new Effect(IMG.explosion, boss.pos.x + rand(-45, 45), boss.pos.y + rand(-80, 80), 0.04, i * 0.12));
     }
@@ -571,31 +614,38 @@ export class GameScreen extends Screen {
   private spawnRings(pos: Vec, count: number, burst = true): void {
     for (let i = 0; i < count; i++) {
       if (this.rings.length >= C.MAX_RINGS) this.score += round(C.RING_POINTS * this.mods.score);   // too many: pay out now
-      else this.rings.push(new Ring(pos, burst));
+      else this.rings.push(new Ring(pos, burst, ++this.lootIndex % 3 === 0));
     }
   }
 
   private cancelShots(intoRings: boolean): void {
+    let cleared = 0;
     for (const shot of this.shots) {
       if (!shot.alive) continue;
-      if (intoRings) this.spawnRings(shot.pos, 1, false);
-      this.particles.burst(shot.pos.x, shot.pos.y, intoRings ? C.GREEN : C.HIGHLIGHT, 3, 80, 0.3);
+      // A dense volley should clear the screen, not cover it in loot.
+      if (intoRings && cleared < 20 && cleared % 5 === 0) this.spawnRings(shot.pos, 1, false);
+      cleared++;
+      this.particles.burst(shot.pos.x, shot.pos.y, C.HIGHLIGHT, 3, 80, 0.3);
       shot.kill();
     }
     this.shots = [];
   }
 
-  private collectRing(): void {
+  private collectRing(coin: boolean): void {
     const p = this.player;
-    this.ringsCollected += 1;
-    this.multiplier = Math.min(C.MAX_MULTIPLIER, this.multiplier + C.RING_MULT_STEP);
+    if (coin) this.coinsCollected += 1;
+    this.multiplier = Math.min(C.MAX_MULTIPLIER, this.multiplier + (coin ? 0 : C.RING_MULT_STEP));
     this.bestMultiplier = Math.max(this.bestMultiplier, this.multiplier);
     this.multHold = C.MULT_HOLD;
-    this.score += this.points(C.RING_POINTS);
-    p.energy = Math.min(C.ENERGY_MAX, p.energy + C.RING_ENERGY);
+    this.score += this.points(C.RING_POINTS * (coin ? 3 : 1));
     this.ringStep = this.ringStepTimer > 0 ? Math.min(7, this.ringStep + 1) : 0;
     this.ringStepTimer = 0.4;
     assets.play(`ring${this.ringStep}`);
+    if (coin && this.coinsCollected % C.COINS_PER_BONUS === 0) {
+      // Avoid bonus effects that can generate or collect more coins recursively.
+      this.collect(p.health <= C.PLAYER_HEALTH - C.HEAL_AMOUNT ? 'heal' : 'rapid');
+      this.popup(`${C.COINS_PER_BONUS} COINS`, C.HIGHLIGHT, p.pos.x, p.pos.y - 60);
+    }
   }
 
   /** Weighted random kind, nudged toward what the player needs right now. */
@@ -650,9 +700,21 @@ export class GameScreen extends Screen {
         text = `REPAIR ${bonus}`;
       }
       p.health = Math.min(C.PLAYER_HEALTH, p.health + C.HEAL_AMOUNT);
-    } else if (kind === 'energy') {
-      p.energy = C.ENERGY_MAX;
-      p.overdrive = C.OVERDRIVE_TIME;
+    } else if (kind === 'pulse') {
+      this.cancelShots(true);
+      this.spawnRings(p.pos, 3);
+    } else if (kind === 'salvo') {
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) this.missiles.push(new Missile(p.pos.x + side * (10 + 12 * i), p.pos.y, side));
+      }
+      assets.play('rocket');
+    } else if (kind === 'bank') {
+      this.multiplier = Math.min(C.MAX_MULTIPLIER, this.multiplier + 0.5);
+      this.bestMultiplier = Math.max(this.bestMultiplier, this.multiplier);
+      this.multHold = C.MULT_HOLD;
+      for (const ring of this.rings) {
+        if (ring.alive) { ring.kill(); this.collectRing(ring.coin); }
+      }
     } else if (kind === 'bomb') {
       if (p.bombs < C.MAX_BOMBS) {
         p.bombs += 1;
@@ -750,7 +812,7 @@ export class GameScreen extends Screen {
       popup.left -= dt;
     }
     this.popups = this.popups.filter((pp) => pp.left > 0);
-    for (const box of [this.healthBox, this.energyBox, this.statusBox]) box.update(dt, p.rect);
+    for (const box of [this.healthBox, this.statusBox]) box.update(dt, p.rect);
   }
 
   // ---------------------------------------------------------------- draw ---
@@ -769,6 +831,7 @@ export class GameScreen extends Screen {
     for (const u of this.powerups) g.image(u.image, u.rect.x + ox, u.rect.y + oy);
     for (const e of this.enemies) {
       g.image(e.flash > 0 ? flashOf(e.image, e.size === 'boss') : e.image, e.rect.x + ox, e.rect.y + oy);
+      if (e instanceof StageBoss) e.drawBays(g, ox, oy);
     }
     for (const b of this.bullets) g.image(b.image, b.rect.x + ox, b.rect.y + oy);
     for (const m of this.missiles) g.image(m.image, m.rect.x + ox, m.rect.y + oy);
@@ -776,7 +839,15 @@ export class GameScreen extends Screen {
 
     const p = this.player;
     if (this.deadTimer === null && p.visible) {
-      g.image(p.image, p.rect.x + ox, p.rect.y + oy);
+      const frame = p.flightFrame;
+      const tail = p.rect.centery + oy + (p.weapon === 5 ? 25 : 23);
+      const spacing = p.weapon === 5 ? 14 : p.weapon === 1 ? 0 : 7;
+      for (const dx of spacing ? [-spacing, spacing] : [0]) {
+        const x = p.rect.centerx + ox + dx + p.tailOffset;
+        g.fillRect(p.boosting ? C.CYAN : C.ORANGE, x - 2, tail, 4, 4 + p.exhaustLength);
+        g.fillRect(C.WHITE, x - 1, tail, 2, 2 + p.exhaustLength);
+      }
+      g.imageCentered(frame, p.rect.centerx + ox, p.rect.centery + oy);
       if (this.muzzle > 0) {
         g.fillCircle(C.HIGHLIGHT, p.rect.centerx + ox, p.rect.top + 6 + oy, 6);
         g.fillCircle(C.WHITE, p.rect.centerx + ox, p.rect.top + 6 + oy, 3);
@@ -808,7 +879,6 @@ export class GameScreen extends Screen {
   }
 
   private drawHud(g: Painter): void {
-    const p = this.player;
     const now = this.app.now;
     g.text(`SCORE ${this.score}`, C.TEXT_SMALL, C.WHITE, 10, 10, 'topleft');
     const m = this.multiplier;
@@ -837,26 +907,29 @@ export class GameScreen extends Screen {
       g.strokeRect(C.WHITE, bar, 1);
     }
 
-    this.drawBar(g, this.healthBox, p.health / C.PLAYER_HEALTH, C.RED, 'HEALTH', C.WHITE);
-    if (p.overdrive > 0) {
-      this.drawBar(g, this.energyBox, p.energy / C.ENERGY_MAX, C.CYAN, 'OVERDRIVE', C.WHITE);
-    } else if (p.energy < C.LOW_ENERGY && Math.floor(now / 300) % 2 === 0) {
-      this.drawBar(g, this.energyBox, p.energy / C.ENERGY_MAX, C.BLUE, 'LOW ENERGY', [255, 60, 60]);
-    } else {
-      this.drawBar(g, this.energyBox, p.energy / C.ENERGY_MAX, C.BLUE, 'ENERGY', C.WHITE);
-    }
+    this.drawHealth(g);
     this.drawStatus(g);
     g.alpha = 1;
   }
 
-  /** The health/energy bars: fill, white frame and a label inside. */
-  private drawBar(g: Painter, box: HudBox, frac: number, color: C.RGB, label: string, ink: C.RGB): void {
+  private drawHealth(g: Painter): void {
+    const box = this.healthBox;
     if (box.alpha < 1) return;
     g.alpha = box.alpha / 255;
-    const r = box.rect;
-    g.fillRect(color, r.x + 2, r.y + 2, Math.round(clamp(frac, 0, 1) * C.HUD_BAR_W), C.HUD_BAR_H);
-    g.strokeRect(C.WHITE, r, 2);
-    g.text(label, C.TEXT_TINY, ink, r.centerx, r.centery);
+    const x = box.rect.x + 40, y = box.rect.y + 5;
+    const hp = clamp(this.player.health / C.PLAYER_HEALTH, 0, 1);
+    g.text('HP', C.TEXT_TINY, hp <= 0.25 ? C.RED : C.GREY, box.rect.x + 2, y + 3, 'midleft');
+    g.fillRect([18, 18, 30], x - 1, y - 1, 78, 8);
+    // Match the five PWR slots and show partial damage within each slot.
+    for (let i = 0; i < 5; i++) {
+      const left = x + i * 16;
+      g.fillRect([60, 60, 75], left, y, 12, 6);
+      const width = Math.ceil(clamp(hp * 5 - i, 0, 1) * 12);
+      if (!width) continue;
+      g.fillRect(C.RED, left, y, width, 6);
+      g.fillRect([255, 157, 136], left, y, width, 1);
+      g.fillRect([156, 38, 53], left, y + 5, width, 1);
+    }
   }
 
   /** Bottom-left panel: weapon level, bombs and running power-up timers. */
@@ -877,7 +950,7 @@ export class GameScreen extends Screen {
     let x = bx + 2;
     const timers: [PowerKind, number, number][] = [
       ['rapid', p.rapid, C.RAPID_CAP], ['shield', p.shield, C.SHIELD_TIME],
-      ['missile', p.missiles, C.MISSILE_CAP], ['energy', p.overdrive, C.OVERDRIVE_TIME],
+      ['missile', p.missiles, C.MISSILE_CAP],
     ];
     for (const [kind, left, total] of timers) {
       if (left <= 0) continue;

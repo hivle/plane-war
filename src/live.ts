@@ -6,7 +6,7 @@
  *  picks the run up from there, paused.
  *
  *  A snapshot is plain JSON:
- *      {"v": 2, "screen": "menu" | "playing" | "paused" | "gameover",
+ *      {"v": 3, "screen": "menu" | "playing" | "paused" | "gameover",
  *       "run": {difficulty, startStage, game: {score, wave, timers...}, plan, banner,
  *               shockwave, player: {...},
  *               enemies / bullets / missiles / shots / rings / powerups:
@@ -15,10 +15,10 @@
  *  saved: they are over in a moment. */
 import type { App } from './app';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
-import { type Difficulty, WEAPON_PATTERNS } from './config';
+import { BOSSES, PATROLS, type BossKey, type PatrolKey, type Difficulty, WEAPON_PATTERNS } from './config';
 import {
-  Ace, Anim, Boss, Bullet, Carrier, Dreadnought, Drone, type Enemy, EnemyShot, type Entity, Fighter, Fireball, Gunship,
-  Missile, PowerUp, Ring, Rocket, Warlord,
+  Ace, Anim, Boss, Bullet, Patrol, StageBoss, Drone, type Enemy, EnemyShot, type Entity, Fighter, Fireball, Gunship,
+  Missile, PatternShot, PowerUp, Ring, Rocket,
 } from './entities';
 import { GameScreen } from './game';
 import { Vec, headingImage } from './gfx';
@@ -28,13 +28,13 @@ const LIVE_KEY = 'plane-war-live';
 const RESUME_KEY = 'resume:';       // + the page's path; the site stores Date.now() there
 const RESUME_WINDOW_MS = 60_000;    // a resume note older than this is ignored
 const SAVE_EVERY = 1.0;             // seconds between snapshots
-const VERSION = 2;                  // 1 was the original Python version's layout
+const VERSION = 3; // New boss and patrol constructors.
 
 type Data = Record<string, unknown>;
 type Fields = Record<string, unknown>;
 
 // The game screen's own numbers. Moving objects are saved separately, see dump().
-const GAME_FIELDS = ['score', 'kills', 'ringsCollected', 'shotsFired', 'shotsHit', 'multiplier', 'bestMultiplier',
+const GAME_FIELDS = ['score', 'kills', 'coinsCollected', 'lootIndex', 'shotsFired', 'shotsHit', 'multiplier', 'bestMultiplier',
   'multHold', 'ringStep', 'ringStepTimer', 'timeAlive', 'fireTimer', 'missileTimer', 'bombLockout', 'bgY', 'bgIndex',
   'fade', 'wave', 'waveTime', 'breakTimer', 'sinceDrop', 'bossGhost', 'deadTimer'];
 const GROUPS = ['enemies', 'bullets', 'missiles', 'shots', 'rings', 'powerups'];
@@ -52,17 +52,32 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
   ['Ace', Ace, () => new Ace(1, true)],
   ['Drone', Drone, () => new Drone(0, 0, 1, 0)],
   ['Gunship', Gunship, () => new Gunship(0, 1)],
-  ['Dreadnought', Dreadnought, () => new Dreadnought(1)],
-  ['Carrier', Carrier, () => new Carrier(1)],
-  ['Warlord', Warlord, () => new Warlord(1)],
+  ['Patrol', Patrol, (d) => {
+    if (!Object.prototype.hasOwnProperty.call(PATROLS, String(d.kind))) throw new Error('bad patrol');
+    return new Patrol(d.kind as PatrolKey, 0, 1);
+  }],
+  ['StageBoss', StageBoss, (d) => {
+    if (!Object.prototype.hasOwnProperty.call(BOSSES, String(d.key))) throw new Error('bad boss');
+    return new StageBoss(d.key as BossKey, 1);
+  }],
   // a bolt's picture is turned to its flight angle (0 = straight up)
-  ['Bullet', Bullet, (d) => { const v = vec(d.vel); return new Bullet(0, 0, Math.round(Math.atan2(v.x, -v.y) * 180 / Math.PI)); }],
+  ['Bullet', Bullet, (d) => {
+    const v = vec(d.vel);
+    const ammo = d.ammo ?? 'bolt';
+    if (ammo !== 'bolt' && ammo !== 'lance' && ammo !== 'wave' && ammo !== 'burst') throw new Error('bad ammo');
+    return new Bullet(0, 0, Math.round(Math.atan2(v.x, -v.y) * 180 / Math.PI), ammo);
+  }],
   ['Missile', Missile, () => new Missile(0, 0, 1)],
   ['Fireball', Fireball, () => new Fireball(new Vec(), new Vec(), 0)],
   ['Rocket', Rocket, (d) => new Rocket(new Vec(), vec(d.vel), 0)],
+  ['PatternShot', PatternShot, (d) => {
+    if (d.kind !== 'blade' && d.kind !== 'shard' && d.kind !== 'ember') throw new Error('bad shot');
+    return new PatternShot(new Vec(), vec(d.vel), d.kind);
+  }],
   ['EnemyShot', EnemyShot, () => new EnemyShot(new Vec(), new Vec(), 0)],
-  ['Ring', Ring, () => new Ring(new Vec())],
+  ['Ring', Ring, (d) => new Ring(new Vec(), false, d.coin !== false)],
   ['PowerUp', PowerUp, (d) => {
+    if (d.kind === 'energy') d.kind = 'rapid'; // migrate old in-flight pickups
     if (!POWER_KINDS.includes(d.kind as PowerKind)) throw new Error('bad power-up');
     return new PowerUp(d.kind as PowerKind, new Vec());
   }],
@@ -161,7 +176,8 @@ function loadRun(app: App, run: Data): GameScreen {
   const g = game as unknown as Fields;
   const saved = run.game as Fields;
   for (const name of GAME_FIELDS) {
-    const value = saved[name];
+    const value = saved[name] ?? (name === 'coinsCollected' ? saved.ringsCollected :
+      name === 'lootIndex' ? 0 : saved[name]);
     if (!(typeof value === 'number' && Number.isFinite(value)) && !(name === 'deadTimer' && value === null)) {
       throw new Error(`bad ${name}`);
     }
@@ -169,6 +185,8 @@ function loadRun(app: App, run: Data): GameScreen {
   }
   const map = g.bgIndex as number;
   if (!Number.isInteger(map) || map < 0 || map >= IMG.backgrounds.length) throw new Error('bad map');
+  // Older snapshots can be in the second half of the former mirrored desert.
+  g.bgY = (g.bgY as number) % IMG.backgrounds[map].h;
   g.plan = (run.plan as [number, string][]).map(([when, kind]) => [Number(when), String(kind)]);
   const banner = run.banner as { title: string; sub: string; color: number[]; left: number } | null;
   g.banner = banner ? { title: String(banner.title), sub: String(banner.sub), color: banner.color.map(Number), left: Number(banner.left) } : null;

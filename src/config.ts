@@ -17,7 +17,7 @@ export const GREY: RGB = [190, 190, 200];
 export const DARK_GREY: RGB = [110, 110, 125];
 export const HIGHLIGHT: RGB = [255, 220, 60];     // selected menu item
 export const RED: RGB = [235, 60, 60];
-export const GREEN: RGB = [90, 220, 110];         // reserved for score rings
+export const GREEN: RGB = [90, 220, 110];
 export const BLUE: RGB = [60, 120, 255];
 export const CYAN: RGB = [80, 220, 240];
 export const ORANGE: RGB = [255, 150, 40];
@@ -34,16 +34,8 @@ export const TEXT_TITLE = 40;
 
 // --- Player --------------------------------------------------------------------
 export const PLAYER_WIDTH = 50;
-// From the original game: the plane narrows while moving left/right (banking) and
-// shortens while moving up/down. Same proportions as the original 43 and 45 out of 50.
-export const PLAYER_BANK = 43 / 50;
-export const PLAYER_PITCH = 45 / 50;
 export const PLAYER_SPEED = 400;      // px/s
 export const BOOST_MULT = 1.5;        // Shift speed multiplier (600 px/s)
-export const ENERGY_MAX = 100;
-export const ENERGY_DRAIN = 30;       // per second while boosting
-export const ENERGY_REGEN = 10;       // per second, only while Shift is released
-export const LOW_ENERGY = 30;         // "LOW ENERGY" flashes below this
 export const PLAYER_HEALTH = 100;
 export const CONTACT_DAMAGE = 20;     // flying into an enemy
 export const CORE_HITBOX = 0.6;       // enemy shots only hit the middle 60% of the plane
@@ -61,8 +53,9 @@ export const WEAPON_PATTERNS: Record<number, [number, number][]> = {
   2: [[-8, 0], [8, 0]],
   3: [[-8, 0], [8, 0], [-16, -6], [16, 6]],
   4: [[-5, 0], [5, 0], [-15, 0], [15, 0], [-20, -7], [20, 7]],
+  5: [[-5, 0], [5, 0], [-15, 0], [15, 0], [-20, -7], [20, 7], [0, 0]],
 };
-export const MAX_WEAPON_LEVEL = 4;
+export const MAX_WEAPON_LEVEL = 5;
 export const MISSILE_INTERVAL = 0.55; // seconds between homing-missile pairs
 export const MISSILE_SPEED = 520;
 export const MISSILE_TURN = 5.0;      // radians per second
@@ -79,7 +72,6 @@ export const SHOCKWAVE_RADIUS = 520;
 export const RAPID_TIME = 8, RAPID_CAP = 16;       // each pick-up adds time, up to the cap
 export const MISSILE_TIME = 12, MISSILE_CAP = 24;
 export const SHIELD_TIME = 8;                      // a pick-up resets the timer
-export const OVERDRIVE_TIME = 6;                   // ENERGY pick-up: free boosting
 export const HEAL_AMOUNT = 30;
 export const MAX_POWER_BONUS = 2000;               // POWER at max level
 export const FULL_HEALTH_BONUS = 500;              // REPAIR at full health
@@ -89,17 +81,19 @@ export const POWERUP_MAGNET = 90;     // pulled toward the player within this di
 export const PITY_TIME = 40;          // if nothing has dropped for this long, the next kill drops
 export const TUTORIAL_KILL = 10;      // this kill of the run always drops POWER
 // Weapon level a player "should" have on each wave; POWER drops more often when behind.
-export const EXPECTED_LEVEL: Record<number, number> = { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 4 };
+export const EXPECTED_LEVEL: Record<number, number> = {
+  1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 4, 9: 4, 10: 4,
+};
 
 // --- Score rings ----------------------------------------------------------------------
-export const RING_POINTS = 10;        // per ring, times the multiplier
-export const RING_ENERGY = 3;         // boost energy per ring
-export const RING_MULT_STEP = 0.05;   // multiplier gained per ring
+export const COINS_PER_BONUS = 50;
+export const RING_POINTS = 10;        // per ring (triple for coins), times the multiplier
+export const RING_MULT_STEP = 0.1;   // multiplier gained per ring
 export const MAX_MULTIPLIER = 5.0;
 export const MULT_HOLD = 3.0;         // seconds without a ring before the multiplier starts to fall
 export const MULT_DECAY = 0.25;       // per second, down to x1.0
-export const RING_MAGNET = 90;        // px; doubled while boosting or in overdrive
-export const MAX_RINGS = 150;         // beyond this, rings pay out instantly
+export const RING_MAGNET = 90;        // px; doubled while boosting
+export const MAX_RINGS = 24;         // beyond this, rings pay out instantly
 
 // --- Enemies ---------------------------------------------------------------------
 // hp, speed (px/s), score, rings dropped, power-up drop chance
@@ -122,23 +116,34 @@ export const BOSS_FIREBALLS = {
 };
 export const FIREBALL_SPIN_TIME = 0.09;   // seconds per frame of a fireball's swirl
 
-export type BossKey = 'dreadnought' | 'carrier' | 'warlord';
-// One boss per stage. The Dreadnought is always the original airship from enemy.png
-// (art: null). The others use sprites/boss2.png and boss3.png.
-export const BOSSES: Record<BossKey, { name: string; hp: number; width: number; art: string | null; tint: RGB | null; about: string }> = {
-  dreadnought: { name: 'DREADNOUGHT', hp: 800, width: 110, art: null, tint: null, about: 'ROCKET VOLLEYS AND RING BURSTS' },
-  carrier: { name: 'CARRIER', hp: 1200, width: 130, art: 'boss2', tint: [0, 35, 95], about: 'LAUNCHES DRONE SQUADRONS' },
-  warlord: { name: 'WARLORD', hp: 1600, width: 130, art: 'boss3', tint: [95, 0, 55], about: 'SPIRAL STORMS AND HOMING ROCKETS' },
+export const BOSSES = {
+  rotor:    { name: 'ROTOR', hp: 680, about: 'TWIN FANS AND ROCKET PAIRS' },
+  manta:    { name: 'MANTA', hp: 980, about: 'CROSSING SHOTS FROM BOTH WINGS' },
+  eclipse:  { name: 'ECLIPSE', hp: 1150, about: 'REVERSING SPIRAL BURSTS' },
+  blizzard: { name: 'BLIZZARD', hp: 1280, about: 'FIND THE GAP IN THE ICE WALL' },
+  furnace:  { name: 'FURNACE', hp: 1400, about: 'RING BURSTS AND DRONE ESCORTS' },
+  phoenix:  { name: 'PHOENIX', hp: 1580, about: 'SWEEPS AND HOMING ROCKETS' },
 };
+export type BossKey = keyof typeof BOSSES;
 
-// --- Stages ------------------------------------------------------------------------
-// Each stage is 4 waves and a boss (BOSS_EVERY waves). After the last stage the run
-// loops back to stage 1 with tougher enemies.
+export const PATROLS = {
+  dreadnought: { hp: 38, score: 900, speed: 86 },
+  carrier: { hp: 32, score: 850, speed: 92 },
+  warlord: { hp: 36, score: 900, speed: 98 },
+  dart: { hp: 5, score: 160, speed: 285 },
+  kite: { hp: 12, score: 280, speed: 145 },
+  swift: { hp: 6, score: 200, speed: 210 },
+};
+export type PatrolKey = keyof typeof PATROLS;
+
 export type MusicTrack = 'game' | 'menu' | 'stage2' | 'stage3' | 'boss';
-export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey }[] = [
-  { name: 'DESERT CANYON', background: 'background.jpg', music: 'game', boss: 'dreadnought' },
-  { name: 'COASTLINE', background: 'backgrounds/stage2.png', music: 'stage2', boss: 'carrier' },
-  { name: 'NIGHT FRONT', background: 'backgrounds/stage3.png', music: 'stage3', boss: 'warlord' },
+export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey; patrol: PatrolKey[] }[] = [
+  { name: 'DESERT CANYON', background: 'background.jpg', music: 'game', boss: 'rotor', patrol: ['dart', 'dreadnought'] },
+  { name: 'COASTLINE', background: 'backgrounds/reef.webp', music: 'stage2', boss: 'manta', patrol: ['swift', 'carrier'] },
+  { name: 'NIGHT FRONT', background: 'backgrounds/harbor.webp', music: 'stage3', boss: 'eclipse', patrol: ['kite', 'warlord'] },
+  { name: 'FROST PASS', background: 'backgrounds/ice.webp', music: 'stage2', boss: 'blizzard', patrol: ['swift', 'dreadnought', 'kite'] },
+  { name: 'ASH RIDGE', background: 'backgrounds/lava.webp', music: 'stage3', boss: 'furnace', patrol: ['dart', 'carrier', 'warlord'] },
+  { name: 'LOST VALLEY', background: 'backgrounds/jungle.webp', music: 'game', boss: 'phoenix', patrol: ['kite', 'warlord', 'swift', 'carrier', 'dart', 'dreadnought'] },
 ];
 export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
 export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed
@@ -169,5 +174,4 @@ export const HITSTOP = { hurt: 0.05, gunship: 0.06, phase: 0.08, dead: 0.12, bos
 
 // --- World & HUD -------------------------------------------------------------------
 export const SCROLL_SPEED = 100;      // background scroll, px/s
-export const HUD_BAR_W = 100, HUD_BAR_H = 12;   // health/energy bar fill size (bottom right)
 export const HUD_FADE_SPEED = 1000;   // alpha per second when the plane flies over the HUD

@@ -1,7 +1,7 @@
 # Plane War
 
 A vertical-scrolling arcade shooter that runs in the browser. It started as a
-Grade 10 CS project in Python and has grown into a full arcade game: three
+Grade 10 CS project in Python and has grown into a full arcade game: six
 stages, waves of enemies, three-phase bosses, power-ups, score combos, high
 scores and a complete menu system.
 
@@ -18,6 +18,7 @@ You need [Node.js](https://nodejs.org/) 20 or newer.
 npm install        # once
 npm run dev        # play it at the address it prints; reloads as you edit
 npm run build      # make the website in dist/
+npm run offline    # build dist-personal/PlaneWar.html
 npm run check      # check the code for type errors
 ```
 
@@ -30,7 +31,7 @@ no server beyond something that hosts files.
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` or arrow keys | Fly |
-| `Shift` | Boost while moving (uses energy; energy refills once Shift is released) |
+| `Shift` | Boost while moving |
 | `X` or `B` | Drop a bomb: a shockwave that erases enemy shots and hits every enemy on screen |
 | `P` or `Esc` | Pause |
 | Menus | Arrow keys or `W`/`S` to move, `Enter`/`Space` to choose, `Left`/`Right` to change a setting, `Esc` to go back. The mouse works too (hover and left-click; scroll over a slider). |
@@ -40,52 +41,38 @@ focus. There are no touch controls yet, so it needs a keyboard to fly.
 
 ## How the game plays
 
-- **Stages**: three stages, each with its own map and boss:
+The browser campaign has four waves and a boss per stage. Beat Phoenix to
+loop back to the desert at higher difficulty. Settings, high scores and stage
+unlocks stay in the browser. Runs in progress from the former three-stage
+version cannot transfer into this version.
 
-  | Stage | Map | Boss |
-  | --- | --- | --- |
-  | 1 | Desert Canyon | **Dreadnought**: rocket volleys and ring bursts |
-  | 2 | Coastline | **Carrier**: launches drone squadrons |
-  | 3 | Night Front | **Warlord**: spiral bullet storms and homing rockets |
+| Stage | Boss | Pattern |
+| --- | --- | --- |
+| Desert Canyon | Rotor | Alternating fans and rocket pairs |
+| Coastline | Manta | Crossing streams from the wings |
+| Night Front | Eclipse | Reversing spirals |
+| Frost Pass | Blizzard | Shifting gaps in a wall of shots |
+| Ash Ridge | Furnace | Ring bursts and drone escorts |
+| Lost Valley | Phoenix | Wing sweeps and homing rockets |
 
-  Every boss also breathes waves of slow, spinning fireballs from both wings. They
-  hang in the air and the waves grow each phase, so the fight gets more crowded
-  the longer it lasts.
+Dreadnought, Carrier and Warlord fly regular patrols alongside Dart, Kite and
+Swift. POWER changes the plane's appearance and firing pattern. The original
+collision mask stays fixed during turns. Shift boosts without an energy limit.
+Green rings add 0.1 to the multiplier. Every third pickup is a gold coin
+worth triple the base points. Every 50 coins grant Repair at 70 health or
+less, or Rapid otherwise. Boss bays release drones or darts. Pulse clears
+shots and drops up to four pickups. Bank adds half a multiplier level and
+collects all rings and coins, and Salvo launches
+six missiles. See How to Play for the full roster.
 
-  A stage is 4 waves and then its boss (the HUD shows e.g. STAGE 2-3). After
-  stage 3 the run loops back to stage 1 with tougher enemies. Beating a boss
-  unlocks its next stage on the SELECT STAGE screen, so you can start there.
-- **Waves**: each wave sends more enemies, more formations and more of them
-  shooting back.
-- **Enemies**:
-  - *Fighters* dive at you; from wave 3 some fire an aimed shot as they pass.
-  - The red *Ace* sweeps across firing spreads and trailing slow fireballs. Catch it: it always drops a POWER upgrade.
-  - *Drones* weave in formations of five.
-  - *Gunships* hover and fire rockets and slow fireballs, then escape if you don't destroy them in time.
-  - Every boss has three attack phases. It can't be hurt while it flies in or while it changes phase.
-- **Score rings**: destroyed enemies burst into green rings. Each ring gives
-  points, a little boost energy, and raises your score multiplier (up to X5.0).
-  Rings fly to you when you're close, from twice as far while boosting. The
-  multiplier drains if you go 3 seconds without a ring, and halves when you're
-  hit (resets on Hard). Destroying a gunship, or the boss changing phase, turns
-  every enemy shot on screen into rings.
-- **Power-ups** drop from destroyed enemies. Gunships always drop one, your
-  10th kill always drops POWER, and drops lean toward what you need (more
-  POWER if your gun is behind, more REPAIR when you're hurt):
-
-  | Pick-up | Effect |
-  | --- | --- |
-  | Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4 |
-  | Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
-  | Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
-  | Shield (cyan) | Blocks all damage for 8 s |
-  | Repair (red) | +30 health |
-  | Overdrive (blue) | Full energy and free boosting for 6 s |
-  | Bomb (white) | One more bomb (up to 3) |
-
-- **Difficulty**: Easy (3 bombs, weaker enemies), Normal (2 bombs) or Hard
-  (1 bomb, tougher enemies, faster shots, scores x1.5).
-- **High scores**: the top 10 are saved with your initials.
+The original blue plane banks up to 4.5 degrees and levels out at either edge.
+Level one fires classic orange bolts. Level two mixes in fast cyan lances
+every third volley. Level three adds violet waves on the wings. Level four
+adds gold bursts that damage nearby enemies on impact.
+Level five evolves the white fighter with forward winglets, split wings,
+twin blue engines and a center lance on every volley.
+Watch for red shards that accelerate, curved crescents, and
+embers that stall briefly before surging forward.
 
 ## Settings and saves
 
@@ -102,11 +89,7 @@ the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-The pick-ups, shield, enemy bullets, stage 2 and 3 maps and bosses, music and
-sound effects are free CC0 assets from Kenney and OpenGameArt; see
-[`resources/CREDITS.md`](resources/CREDITS.md).
-[`resources/ASSETS.md`](resources/ASSETS.md) lists every file the game loads.
-To swap one, drop in a file with the same name.
+See [credits](resources/CREDITS.md) for the original assets. Local development and offline builds can use an optional personal theme when both stage1.ogg and Street Fighter - Guile Stage.mp3 are present in resources/sound/. Public builds always use the menu and Stage 2 tracks.
 
 ## Project layout
 
@@ -133,7 +116,4 @@ To rebalance the game, `src/config.ts` is the only file you need.
 
 ## History
 
-The game was first written in Python with pygame. That version was retired
-when the game moved to the browser; the TypeScript code is a straight port of
-it, with sprites and hitboxes that match it pixel for pixel. The Python code is
-still in this repository's history.
+The original Python version is preserved in Git history.

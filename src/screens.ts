@@ -170,7 +170,7 @@ class StageSelect extends MenuScreen {
         `BEAT THE ${C.BOSSES[C.STAGES[i - 1].boss].name} TO UNLOCK`);
     });
     items.push(new Button('BACK', () => this.back(), 'CHOOSE ANOTHER DIFFICULTY'));
-    this.menu = new Menu(items, 440, 42, C.TEXT_MEDIUM, 280);
+    this.menu = new Menu(items, 418, 35, C.TEXT_MEDIUM, 280);
   }
 
   draw(p: Painter): void {
@@ -292,7 +292,7 @@ class HighScores extends MenuScreen {
 
 // -------------------------------------------------------------- how to play ---
 
-const PAGES = ['CONTROLS', 'POWER-UPS', 'ENEMIES', 'BOSSES'];
+const PAGES = ['CONTROLS', 'POWER-UPS', 'ENEMIES', 'PATROLS', 'BOSSES'];
 
 /** Pages: controls, power-ups, enemies and bosses. Left/Right turns pages. */
 export class HowToPlay extends MenuScreen {
@@ -328,17 +328,17 @@ export class HowToPlay extends MenuScreen {
     p.arrow(C.HIGHLIGHT, title.right + 22, 130, 1, 7);
     const box = new Rect(20, 160, C.WIDTH - 40, 440);
     p.panel(box, 190);
-    [this.controls, this.powerups, this.enemies, this.bosses][this.page].call(this, p, box);
+    [this.controls, this.powerups, this.enemies, this.patrols, this.bosses][this.page].call(this, p, box);
     p.text(`PAGE ${this.page + 1} OF ${PAGES.length} - LEFT AND RIGHT TO TURN`, C.TEXT_TINY, C.GREY, CX, box.bottom - 16);
     this.menu.draw(p, this.app.now);
   }
 
   private controls(p: Painter, box: Rect): void {
     const rows = [
-      ['WASD', 'FLY'], ['ARROWS', 'ALSO FLY'], ['SHIFT', 'BOOST WHILE MOVING'],
+      ['WASD', 'FLY'], ['ARROWS', 'ALSO FLY'], ['SHIFT', 'UNLIMITED BOOST'],
       ['X OR B', 'DROP A BOMB'], ['P OR ESC', 'PAUSE'],
-      ['FIRE', 'AUTOMATIC'], ['ENERGY', 'REFILLS WHEN SHIFT IS UP'],
-      ['RINGS', 'RAISE THE SCORE MULTIPLIER'], ['BOSS', 'EVERY 5TH WAVE'],
+      ['FIRE', 'AUTOMATIC'], ['RINGS', 'RAISE THE MULTIPLIER'],
+      ['COINS', 'SCORE AND BONUS PICKUPS'], ['BOSS', 'EVERY 5TH WAVE'],
     ];
     let y = box.top + 30;
     for (const [key, what] of rows) {
@@ -355,11 +355,15 @@ export class HowToPlay extends MenuScreen {
       p.imageCentered(IMG.powerup[kind], box.left + 34, y);
       p.text(info.name, C.TEXT_SMALL, info.color, box.left + 62, y, 'midleft');
       p.text(info.desc, C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
-      y += 46;
+      y += 37;
     }
     p.imageCentered(IMG.ring[0], box.left + 34, y);
     p.text('RING', C.TEXT_SMALL, C.GREEN, box.left + 62, y, 'midleft');
-    p.text('POINTS - ENERGY - MULTIPLIER', C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
+    p.text('RAISE THE MULTIPLIER', C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
+    y += 37;
+    p.imageCentered(IMG.coin[0], box.left + 34, y);
+    p.text('COIN', C.TEXT_SMALL, C.HIGHLIGHT, box.left + 62, y, 'midleft');
+    p.text(`${C.COINS_PER_BONUS} FOR RAPID OR REPAIR`, C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
   }
 
   private enemies(p: Painter, box: Rect): void {
@@ -378,15 +382,32 @@ export class HowToPlay extends MenuScreen {
     }
   }
 
+  private patrols(p: Painter, box: Rect): void {
+    const rows: [C.PatrolKey, string][] = [
+      ['dart', 'DIVES DIAGONALLY AND FIRES ONCE'],
+      ['swift', 'WEAVES AND FIRES A THREE WAY FAN'],
+      ['kite', 'LEAVES SPINNING FIREBALLS'],
+      ['dreadnought', 'TWIN PODS FIRE IN TURNS'],
+      ['carrier', 'LAUNCHES A PAIR OF DRONES'],
+      ['warlord', 'FIRES ROTATING BURSTS'],
+    ];
+    rows.forEach(([key, desc], i) => {
+      const y = box.top + 40 + i * 66;
+      p.imageCentered(this.icon(key, IMG.patrol[key][0], 54, 55), box.left + 40, y);
+      p.text(key.toUpperCase(), C.TEXT_SMALL, C.HIGHLIGHT, box.left + 80, y - 10, 'midleft');
+      p.text(desc, C.TEXT_TINY, C.WHITE, box.left + 80, y + 12, 'midleft');
+    });
+  }
+
   private bosses(p: Painter, box: Rect): void {
-    let y = box.top + 70;
+    let y = box.top + 38;
     C.STAGES.forEach((stage, i) => {
       const boss = C.BOSSES[stage.boss];
-      p.imageCentered(this.icon(boss.name, IMG.boss[stage.boss][0], 60, 100), box.left + 46, y);
+      p.imageCentered(this.icon(boss.name, IMG.boss[stage.boss][0], 65, 55), box.left + 46, y);
       p.text(boss.name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 92, y - 18, 'midleft');
       p.text(`STAGE ${i + 1} - ${stage.name}`, C.TEXT_TINY, C.GREY, box.left + 92, y + 4, 'midleft');
       p.text(boss.about, C.TEXT_TINY, C.WHITE, box.left + 92, y + 22, 'midleft');
-      y += 128;
+      y += 67;
     });
   }
 
@@ -584,7 +605,7 @@ export class GameOver extends MenuScreen {
     p.text(`BEST ${Math.max(best, g.score)}`, C.TEXT_SMALL, C.GREY, CX, 198);
     const alive = Math.floor(g.timeAlive);
     const stats: [string, string][] = [
-      ['REACHED', `${g.stageLabel} WAVE ${g.wave}`], ['KILLS', String(g.kills)], ['RINGS', String(g.ringsCollected)],
+      ['REACHED', `${g.stageLabel} WAVE ${g.wave}`], ['KILLS', String(g.kills)], ['COINS', String(g.coinsCollected)],
       ['BEST MULTIPLIER', `X${g.bestMultiplier.toFixed(1)}`], ['ACCURACY', `${g.accuracy} PCT`],
       ['TIME', `${Math.floor(alive / 60)}M ${alive % 60}S`],
     ];

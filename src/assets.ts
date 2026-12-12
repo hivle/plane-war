@@ -3,6 +3,7 @@
  *
  *  Files live under resources/ and are listed in resources/ASSETS.md. */
 import type Phaser from 'phaser';
+import { bossFrames, coinFrames, dreadnoughtFrame, evolvedFighter, projectiles } from './arcadeArt';
 import * as C from './config';
 import {
   type Tex, addColor, blank, cover, fitWidth, fromImage, mirroredStrip, outlined, pad, rotate, scale, sub, tex,
@@ -11,19 +12,21 @@ import {
 
 declare const __BUILD__: string;
 /** Address of a file under resources/, tagged with the build so browsers fetch new versions. */
-const url = (path: string): string => `${path}?v=${__BUILD__}`;
+const embedded = (window as Window & { planeFiles?: Record<string, string> }).planeFiles;
+const url = (path: string): string => embedded?.[path] ?? `${path}?v=${__BUILD__}`;
 
 // ----------------------------------------------------------------- files ---
 
-export type PowerKind = 'power' | 'rapid' | 'missile' | 'shield' | 'heal' | 'energy' | 'bomb';
-export const POWER_KINDS: PowerKind[] = ['power', 'rapid', 'missile', 'shield', 'heal', 'energy', 'bomb'];
+export type PowerKind = 'power' | 'rapid' | 'missile' | 'shield' | 'heal' | 'bomb' | 'pulse' | 'salvo' | 'bank';
+export const POWER_KINDS: PowerKind[] = ['power', 'rapid', 'missile', 'shield', 'heal', 'bomb', 'pulse', 'salvo', 'bank'];
 
 const PICTURES: Record<string, string> = {
   plane: 'plane.png',
+  flight: 'sprites/flight.png',
   henry: 'HENRY.png',
   enemy: 'enemy.png',
   explosion: 'explosion.png',
-  background: 'background.jpg',
+  ...Object.fromEntries(C.STAGES.map((s, i) => [`map${i}`, s.background])),
   menupicture: 'menupicture.jpg',
   shot: 'sprites/shot.png',
   bullet: 'sprites/bullet.png',
@@ -31,8 +34,7 @@ const PICTURES: Record<string, string> = {
   shield: 'sprites/shield.png',
   boss2: 'sprites/boss2.png',
   boss3: 'sprites/boss3.png',
-  stage2: 'backgrounds/stage2.png',
-  stage3: 'backgrounds/stage3.png',
+  ...Object.fromEntries([...Object.keys(C.BOSSES), 'dart', 'kite', 'swift'].map(k => [k, `sprites/${k}.png`])),
   ...Object.fromEntries(POWER_KINDS.map((k) => [`powerup_${k}`, `sprites/powerup_${k}.png`])),
 };
 
@@ -42,14 +44,16 @@ const SFX_FILES = [
   'wave', 'boss_warning', 'game_over', 'phase', 'menu_move', 'menu_select', 'menu_back',
 ];
 
-/** Music files in resources/sound/. Stage 1 has no track of its own yet and shares
- *  stage 2's. */
+// Local builds can opt into the original stage one soundtrack.
+declare const __LOCAL_THEME__: boolean;
 const MUSIC_FILES: Record<C.MusicTrack, string> = {
-  game: 'stage2', menu: 'menu', stage2: 'stage2', stage3: 'stage3', boss: 'boss',
+  game: __LOCAL_THEME__ ? 'stage1' : 'stage2',
+  menu: __LOCAL_THEME__ ? 'stage1' : 'menu',
+  stage2: 'stage2', stage3: 'stage3', boss: 'boss',
 };
-// The tracks were mastered at different loudness. These gains make the volume setting
-// sound the same on every track. If you swap in different music, change its entry.
-const MUSIC_GAIN: Record<string, number> = { menu: 0.38, stage2: 0.34, stage3: 0.34, boss: 0.62 };
+// Match the menu at -16.7 integrated LUFS before the player's music slider.
+// Full-track EBU R128 measurements include the Ogg and fallback MP3 versions.
+const MUSIC_GAIN: Record<string, number> = { menu: 0.38, stage1: 0.731, stage2: 0.332, stage3: 0.325, boss: 0.546 };
 
 /** Queue every file for loading (called from the loading screen). Each sound is offered
  *  as .ogg and .mp3; the browser takes the first kind it can play. */
@@ -63,7 +67,7 @@ export function queueFiles(scene: Phaser.Scene): void {
 }
 
 function queueMusic(scene: Phaser.Scene, file: string): void {
-  scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(`sound/${file}.mp3`)]);
+  scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(file === 'stage1' ? 'sound/Street Fighter - Guile Stage.mp3' : `sound/${file}.mp3`)]);
 }
 
 /** Fetch the in-game music in the background, so the title screen appears sooner. */
@@ -91,7 +95,6 @@ export async function loadFont(): Promise<void> {
 // resources/enemy.png is a sheet of several sprites. Rects are [x, y, w, h].
 const POD_RECTS = [[1, 6, 37, 24], [40, 6, 37, 24]];             // propeller pod, faces right
 const ROCKET_RECT = [0, 39, 18, 8];                               // missile, nose right
-const RING_RECT = [0, 50, 9, 15];                                 // green ring outline
 const AIRSHIP_RECTS = [0, 80, 160, 240].map((x) => [x, 78, 79, 39]);   // gunship, faces left
 // 13-frame explosion along the bottom row (frames touch, so slice by column ranges).
 const BLAST_COLUMNS = [[9, 21], [43, 63], [81, 106], [119, 149], [156, 194], [197, 233], [236, 272],
@@ -103,19 +106,22 @@ interface Pictures {
   previews: Tex[];                // a landscape slice of each stage's map, for the stage-select screen
   menu_bg: Tex;
   player: Tex;
-  player_poses: Record<string, Tex>;    // see poseKey()
+  flight: { level: Tex; left: Tex[]; right: Tex[] }[];
   fighter: Tex;
   ace: Tex;
   shot: Tex;
+  rounds: ReturnType<typeof projectiles>;
   fireball: Tex[];
   bullet_hit: Tex[];
   explosion: Tex[];
   drone: Tex[];
   gunship: Tex[];
+  patrol: Record<C.PatrolKey, Tex[]>;
   boss: Record<C.BossKey, Tex[]>;
   rocket: Tex;
   missile: Tex;
   ring: Tex[];
+  coin: Tex[];
   blast_s: Tex[];
   blast_l: Tex[];
   blast_xl: Tex[];
@@ -129,8 +135,34 @@ interface Pictures {
 /** Every prepared picture, by name. Filled by buildPictures(). */
 export const IMG = {} as Pictures;
 
-/** The plane's pose for (moving sideways, moving up/down). */
-export const poseKey = (side: boolean, vert: boolean): string => `${side ? 1 : 0}${vert ? 1 : 0}`;
+// Keep the original plane's cockpit and wing markings consistent across all poses.
+function flightFrames(sheet: Tex, original: Tex): Pictures['flight'] {
+  const flip = (frame: Tex): Tex => {
+    const { canvas, ctx } = blank(frame.w, frame.h);
+    ctx.translate(frame.w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(frame.canvas, 0, 0);
+    return tex(canvas);
+  };
+  const poses = (level: Tex, bank: Tex) => {
+    const left = [level, rotate(level, 2), rotate(level, 4), bank];
+    return { level, left, right: [level, ...left.slice(1).map(flip)] };
+  };
+  const classic = (level: Tex) => {
+    const turn = (side: number) => [level, ...[1.5, 3, 4.5].map(a => rotate(level, side * a))];
+    return { level, left: turn(1), right: turn(-1) };
+  };
+  const frames = [classic(original)];
+  // Each upgrade row contains level flight and a shallow left turn.
+  for (const [i, y] of [0, 157, 310].entries()) {
+    const width = 52 + 2 * i;
+    const level = scale(sub(sheet, 0, y, 148, 128 + i * 4), width, 56);
+    const bank = scale(sub(sheet, 148, y, 144, 128 + i * 4), width, 56);
+    frames.push(poses(level, bank));
+  }
+  frames.push(classic(evolvedFighter()));
+  return frames;
+}
 
 /** Prepare every picture. Call once, after the files have loaded. */
 export function buildPictures(scene: Phaser.Scene): void {
@@ -141,27 +173,25 @@ export function buildPictures(scene: Phaser.Scene): void {
   const W = C.WIDTH, H = C.HEIGHT;
 
   // Each stage scrolls its own map.
-  const maps = [file('background'), file('stage2'), file('stage3')];
-  IMG.backgrounds = maps.map((m) => mirroredStrip(cover(m, W, H)));
+  const maps = C.STAGES.map((_, i) => file(`map${i}`));
+  IMG.backgrounds = maps.map((m, i) => {
+    const tile = cover(m, W, H);
+    // Desert Canyon's top and bottom already join. The renderer repeats
+    // the tile at its full height, so no reflected copy is needed here.
+    return i === 0 ? tile : mirroredStrip(tile);
+  });
   IMG.previews = IMG.backgrounds.map((strip) => scale(sub(strip, 0, 180, W, 255), 300, 170));
   IMG.menu_bg = scale(file('menupicture'), W, H);
 
   IMG.player = fitWidth(file('plane'), C.PLAYER_WIDTH);
-  // The plane's poses: moving sideways squeezes it narrower and up/down shorter,
-  // like the original game.
+  IMG.flight = flightFrames(file('flight'), IMG.player);
   const pw = IMG.player.w, ph = IMG.player.h;
-  IMG.player_poses = {};
-  for (const side of [false, true]) {
-    for (const vert of [false, true]) {
-      IMG.player_poses[poseKey(side, vert)] = !(side || vert) ? IMG.player
-        : scale(IMG.player, pw * (side ? C.PLAYER_BANK : 1), ph * (vert ? C.PLAYER_PITCH : 1));
-    }
-  }
   IMG.fighter = fitWidth(file('henry'), C.FIGHTER.width);
   IMG.ace = addColor(fitWidth(IMG.fighter, C.ACE.width), [110, 0, 0]);   // the red ace
 
   // Player shot: a fast bolt (nose up), so it reads at speed without any animation.
   IMG.shot = file('shot');
+  IMG.rounds = projectiles();
   // Fireball sheet: 7 frames in one row - 4 spinning frames (the slow fireballs every
   // boss breathes from its wings), then 3 impact frames (where one of your bolts lands).
   const row = file('bullet');
@@ -180,17 +210,19 @@ export function buildPictures(scene: Phaser.Scene): void {
   IMG.drone = POD_RECTS.map((r) => fitWidth(rotate(part(sheet, r), -90), C.DRONE.width));
   const airship = AIRSHIP_RECTS.map((r) => rotate(part(sheet, r), 90));
   IMG.gunship = airship.map((f) => fitWidth(f, C.GUNSHIP.width));
-  // One boss per stage: the Dreadnought is a giant airship, the others have their own art.
+  IMG.patrol = {
+    dreadnought: airship.map((f, i) => dreadnoughtFrame(fitWidth(f, 66), IMG.drone[i % IMG.drone.length])),
+    carrier: [fitWidth(file('boss2'), 86)], warlord: [fitWidth(file('boss3'), 90)],
+    dart: [file('dart')], kite: [file('kite')], swift: [file('swift')],
+  };
   IMG.boss = {} as Record<C.BossKey, Tex[]>;
-  for (const key of Object.keys(C.BOSSES) as C.BossKey[]) {
-    const boss = C.BOSSES[key];
-    IMG.boss[key] = boss.art ? [fitWidth(file(boss.art), boss.width)] : airship.map((f) => fitWidth(f, boss.width));
-  }
+  for (const key of Object.keys(C.BOSSES) as C.BossKey[]) IMG.boss[key] = bossFrames(key, file(key));
   IMG.rocket = scale(part(sheet, ROCKET_RECT), 27, 12);         // nose points right
   IMG.missile = addColor(IMG.rocket, [0, 70, 130]);             // your homing missiles: blue
-  // Green score ring, spinning like a coin (the frames squeeze it sideways).
-  const ring = scale(part(sheet, RING_RECT), 18, 30);
-  IMG.ring = [18, 14, 8, 2, 8, 14].map((w) => outlined(pad(scale(ring, w, 30), 18, 30), [15, 35, 15]));
+  IMG.coin = coinFrames();
+  const ring = sub(sheet, 0, 50, 9, 15);
+  IMG.ring = [14, 11, 7, 3, 7, 11].map(w =>
+    outlined(pad(scale(ring, w, 22), 18, 30), [15, 35, 15]));
   IMG.blast_s = BLAST_COLUMNS.map(([a, b]) => pad(sub(sheet, a, BLAST_TOP, b - a + 1, BLAST_HEIGHT), 40, 40));
   IMG.blast_l = IMG.blast_s.map((f) => scale(f, 110, 110));
   IMG.blast_xl = IMG.blast_s.map((f) => scale(f, 220, 220));
@@ -322,7 +354,9 @@ function startMusic(file: string): void {
   try {
     currentMusic?.stop();
     currentMusic?.destroy();
-    currentMusic = sound.add(`music_${file}`, { loop: true });
+    currentMusic = sound.add(`music_${file}`, {
+      loop: true, volume: musicOn ? musicVolume * (MUSIC_GAIN[file] ?? 1) : 0,
+    });
     currentMusic.play();
     currentFile = file;
   } catch {

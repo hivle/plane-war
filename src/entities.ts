@@ -2,9 +2,10 @@
  *
  *  Each object keeps a precise position (pos = its centre) and copies it into a
  *  whole-pixel rectangle every frame. Masks give pixel-perfect collisions. */
-import { IMG, type PowerKind, poseKey } from './assets';
+import { IMG, type PowerKind } from './assets';
 import * as C from './config';
 import type { GameScreen } from './game';
+import { POD_OFFSET, type Ammo, type Hazard } from './arcadeArt';
 import { type Mask, Rect, type Tex, Vec, blank, clamp, headingImage, maskOf, rand, rotated, tex } from './gfx';
 import type { Painter } from './painter';
 
@@ -92,76 +93,74 @@ function coreMask(image: Tex): Mask {
   return maskOf(tex(canvas));
 }
 
-let poses: Record<string, { image: Tex; core: Mask }> | null = null;
+let playerCore: Mask | undefined;
 
 export type HitResult = 'shield' | 'hurt' | 'dead' | null;
 
 export class Player extends Entity {
   health = C.PLAYER_HEALTH;
-  energy = C.ENERGY_MAX;
   weapon = 1;
   // Seconds left on each timed power-up.
   rapid = 0;
   shield = 0;
   missiles = 0;
-  overdrive = 0;
   invuln = 0;
   boosting = false;
+  private bank = 0;
+  private engineTime = 0;
+
+  get tailOffset(): number {
+    return -Math.round(this.bank * (this.weapon === 1 || this.weapon === 5 ? 1 : 3));
+  }
+
+  get exhaustLength(): number {
+    return [3, 5, 4, 6][Math.floor(this.engineTime * 16) % 4] * (this.boosting ? 2 : 1);
+  }
+
+  get flightFrame(): Tex {
+    const frames = IMG.flight[this.weapon - 1];
+    const index = Math.min(3, Math.ceil(Math.abs(this.bank) * 3));
+    return (this.bank < 0 ? frames.left : frames.right)[index];
+  }
   coreMask: Mask;
 
   constructor(public bombs = 2, private invulnTime = 1.0) {
     super(IMG.player, C.WIDTH / 2, C.HEIGHT - 110);
-    // Each pose (narrower when moving sideways, shorter when moving up or down) with
-    // its "core" mask: enemy shots test against a shrunken, centred copy.
-    if (!poses) {
-      poses = {};
-      for (const [key, image] of Object.entries(IMG.player_poses)) poses[key] = { image, core: coreMask(image) };
-    }
-    this.coreMask = poses[poseKey(false, false)].core;
+    // A cosmetic upgrade or turn never changes the hitbox.
+    this.coreMask = playerCore ??= coreMask(IMG.player);
   }
 
   update(dt: number, keys: Set<string>): void {
     const held = (...codes: string[]): number => (codes.some((c) => keys.has(c)) ? 1 : 0);
     let dx = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
     let dy = held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp');
-    const pose = poses![poseKey(dx !== 0, dy !== 0)];
-    if (pose.image !== this.image) {
-      this.setImage(pose.image);
-      this.coreMask = pose.core;
-    }
-    const halfW = this.rect.w / 2, halfH = this.rect.h / 2;
+    const halfW = IMG.flight[this.weapon - 1].level.w / 2, halfH = this.rect.h / 2;
     // Pushing into a screen edge isn't movement: no diagonal slowdown while
-    // sliding along an edge, and no boost drain while pinned against one.
+    // sliding along an edge, and no boost trail while pinned against one.
     if ((dx < 0 && this.pos.x <= halfW) || (dx > 0 && this.pos.x >= C.WIDTH - halfW)) dx = 0;
     if ((dy < 0 && this.pos.y <= halfH) || (dy > 0 && this.pos.y >= C.HEIGHT - halfH)) dy = 0;
     const shift = held('ShiftLeft', 'ShiftRight') === 1;
+    this.engineTime = (this.engineTime + dt) % 1;
 
-    let speed = C.PLAYER_SPEED;
-    this.boosting = shift && (dx !== 0 || dy !== 0) && (this.energy > 0 || this.overdrive > 0);
-    if (this.boosting) {
-      speed *= C.BOOST_MULT;
-      if (this.overdrive <= 0) this.energy = Math.max(0, this.energy - C.ENERGY_DRAIN * dt);
-    } else if (!shift) {
-      // Recharge only once Shift is released. Recharging while it was held let an
-      // empty bar alternate boost/recharge frames for a free ~1.25x boost.
-      this.energy = Math.min(C.ENERGY_MAX, this.energy + C.ENERGY_REGEN * dt);
-    }
+    this.boosting = shift && (dx !== 0 || dy !== 0);
+    let speed = C.PLAYER_SPEED * (this.boosting ? C.BOOST_MULT : 1);
     if (dx && dy) speed *= 0.7071;    // diagonal moves aren't faster than straight ones
 
+    // Level out on the exact frame we hit the edge, including a held key.
     this.pos.x = clamp(this.pos.x + dx * speed * dt, halfW, C.WIDTH - halfW);
+    if (!dx || this.pos.x <= halfW || this.pos.x >= C.WIDTH - halfW) {
+      this.bank = 0;
+    } else {
+      if (Math.sign(this.bank) !== dx) this.bank = 0;
+      this.bank = dx * Math.min(1, Math.abs(this.bank) + dt / 0.18);
+    }
     this.pos.y = clamp(this.pos.y + dy * speed * dt, halfH, C.HEIGHT - halfH);
     this.sync();
 
     this.rapid = Math.max(0, this.rapid - dt);
     this.shield = Math.max(0, this.shield - dt);
     this.missiles = Math.max(0, this.missiles - dt);
-    this.overdrive = Math.max(0, this.overdrive - dt);
     this.invuln = Math.max(0, this.invuln - dt);
-  }
-
-  /** Rings are pulled from twice as far while boosting or in overdrive. */
-  get magnetBoost(): boolean {
-    return this.boosting || this.overdrive > 0;
   }
 
   /** Blink while invulnerable after a hit. */
@@ -190,10 +189,13 @@ export class Bullet extends Entity {
   damage = C.BULLET_DAMAGE;
   private anim: Anim | null = null;     // the impact burst, once it has hit something
 
-  constructor(x: number, y: number, angle = 0) {
-    super(rotated(IMG.shot, -angle, 1), x, y);      // art points up
+  private age = 0;
+
+  constructor(x: number, y: number, angle = 0, readonly ammo: Ammo = 'bolt') {
+    super(rotated(ammo === 'bolt' ? IMG.shot : IMG.rounds[ammo], -angle, 1), x, y);
     const rad = angle * Math.PI / 180;
-    this.vel = new Vec(Math.sin(rad), -Math.cos(rad)).times(C.BULLET_SPEED);
+    const speed = { bolt: C.BULLET_SPEED, lance: 1000, wave: 640, burst: 540 }[ammo];
+    this.vel = new Vec(Math.sin(rad), -Math.cos(rad)).times(speed);
     // Spawn with the bolt's bottom at the plane's nose (pos is the centre).
     this.rect.x = Math.round(x) - Math.floor(this.rect.w / 2);
     this.rect.y = Math.round(y) - this.rect.h;
@@ -214,6 +216,11 @@ export class Bullet extends Entity {
       if (this.anim.done) this.kill();
       else this.setImage(image);
       return;
+    }
+    if (this.ammo === 'wave') {
+      const swing = (t: number) => 23 * Math.sin(t * 14);
+      this.pos.x += Math.sign(this.vel.x) * (swing(this.age + dt) - swing(this.age));
+      this.age += dt;
     }
     this.pos.x += this.vel.x * dt;
     this.pos.y += this.vel.y * dt;
@@ -283,6 +290,27 @@ export class EnemyShot extends Entity {
     this.pos.y += this.vel.y * dt;
     this.sync();
     if (this.offscreen(20)) this.kill();
+  }
+}
+
+/** Shards accelerate, crescents curve and embers pause before rushing forward. */
+export class PatternShot extends EnemyShot {
+  private age = 0;
+
+  constructor(pos: Vec, vel: Vec, readonly kind: Hazard, private bend = 1) {
+    super(pos, vel, C.ORB_DAMAGE, headingImage(IMG.rounds[kind], vel));
+  }
+
+  update(dt: number, particles: Particles, target: Player | null): void {
+    this.age += dt;
+    if (this.kind === 'blade' && this.age < 1.1) {
+      const speed = Math.hypot(this.vel.x, this.vel.y);
+      this.vel = Vec.polar(speed, this.vel.angle() + this.bend * 32 * dt);
+      this.setImage(headingImage(IMG.rounds.blade, this.vel));
+    }
+    const pace = this.kind === 'shard' ? Math.min(1.45, 0.5 + this.age)
+      : this.kind === 'ember' ? (this.age < 0.5 ? 0.7 : this.age < 0.95 ? 0 : 1.28) : 1;
+    super.update(dt * pace, particles, target);
   }
 }
 
@@ -527,7 +555,7 @@ export class Gunship extends Enemy {
 }
 
 /** What every stage boss shares: it flies in (can't be hurt yet), has three phases
- *  separated by short invulnerable breaks, drops a ring for every 2% of health lost
+ *  separated by short invulnerable breaks, drops a pickup for every 8% of health lost
  *  (in game.ts), smokes when badly damaged and breathes waves of slow fireballs from
  *  both wings. Subclasses add move() and attack(). */
 export abstract class Boss extends Enemy {
@@ -549,7 +577,7 @@ export abstract class Boss extends Enemy {
     this.rings = C.BOSS.death_rings;
     this.size = 'boss';
     this.name = C.BOSSES[key].name;
-    this.anim = new Anim(frames, 0.09);
+    this.anim = new Anim(frames, key === 'rotor' ? 0.045 : 0.09);
   }
 
   get invulnerable(): boolean {
@@ -567,14 +595,14 @@ export abstract class Boss extends Enemy {
 
   /** How far it can move left/right of centre without leaving the screen. */
   get sweep(): number {
-    return C.WIDTH / 2 - this.rect.w / 2 - 15;
+    return Math.max(0, (C.WIDTH - this.rect.w) / 2 - 4);
   }
 
   update(dt: number, game: GameScreen): void {
     this.tickFlash(dt);
     this.setImage(this.anim.update(dt));
     if (this.entering) {
-      this.pos.y += 60 * dt;
+      this.pos.y += 92 * dt;
       if (this.pos.y >= C.BOSS.y) {
         this.pos.y = C.BOSS.y;
         this.entering = false;
@@ -618,137 +646,198 @@ export abstract class Boss extends Enemy {
   protected abstract attack(dt: number, game: GameScreen): void;
 }
 
-/** Stage 1: rocket volleys and fanned shots, then ring bursts, then aimed streams. */
-export class Dreadnought extends Boss {
-  private streamLeft = 0;
-  private streamTimer = 0;
+/** A single pass, with no entrance shield, boss bar or phase breaks. */
+export class Patrol extends Enemy {
+  private anim: Anim;
+  private age = 0;
+  private cooldown = 1.35;
+  private volley = 0;
 
-  constructor(hp: number) {
-    super('dreadnought', hp);
-    this.timers = { rockets: 2.0, spread: 1.2, ring: 3.0, stream: 2.5 };
+  constructor(readonly kind: C.PatrolKey, private origin: number, hp: number) {
+    const frames = IMG.patrol[kind];
+    super(frames[0], origin, -frames[0].h / 2, hp);
+    if (kind === 'dreadnought') {
+      const margin = this.rect.w / 2 + 44;
+      this.origin = clamp(origin, margin, C.WIDTH - margin);
+      this.pos.x = this.origin;
+      this.sync();
+    }
+    this.anim = new Anim(frames, 0.1);
+    this.small = C.PATROLS[kind].hp < 20;
+    this.score = C.PATROLS[kind].score;
+    this.rings = this.small ? 2 : 5;
+    this.drop = this.small ? 0.06 : 0.42;
   }
 
-  protected attack(dt: number, game: GameScreen): void {
-    const t = this.timers, p = this.phase;
-    if (t.rockets <= 0) {
-      t.rockets = [2.4, 2.0, 1.6][p - 1];
-      for (const dx of [-36, 0, 36]) game.fireRocket(this.pos.plus(dx, this.rect.h / 2 - 30));
+  update(dt: number, game: GameScreen): void {
+    this.tickFlash(dt);
+    this.age += dt;
+    this.setImage(this.anim.update(dt));
+    this.pos.y += C.PATROLS[this.kind].speed * dt;
+    if (this.kind === 'dart') {
+      // Commit to one diagonal attack line.
+      this.pos.x = this.origin + (C.WIDTH - 2 * this.origin) * Math.min(1, this.age / 2.3);
+    } else if (this.kind === 'swift') {
+      this.pos.x = this.origin + 64 * Math.sin(this.age * 4);
+    } else {
+      this.pos.x = this.origin + 44 * Math.sin(this.age * 1.5);
     }
-    if (t.spread <= 0) {
-      t.spread = [1.8, 1.5, 1.3][p - 1];
-      game.fireOrbs(this.muzzle, 5, 16);
-    }
-    if (p >= 2 && t.ring <= 0) {
-      t.ring = p === 2 ? 3.2 : 2.4;
-      game.fireRing(this.pos, 14);
-    }
-    if (p === 3) {
-      if (t.stream <= 0 && this.streamLeft <= 0) {
-        t.stream = 3.0;
-        this.streamLeft = 1.2;
-      }
-      if (this.streamLeft > 0) {
-        this.streamLeft -= dt;
-        this.streamTimer -= dt;
-        if (this.streamTimer <= 0) {
-          this.streamTimer = 0.12;
-          game.fireOrbs(this.muzzle, 1, 0, true);
-        }
-      }
+    this.sync();
+    if (this.rect.top > C.HEIGHT) { this.leave(); return; }
+    this.cooldown -= dt;
+    if (this.cooldown > 0 || this.pos.y > 410) return;
+    this.cooldown = 2;
+    this.volley++;
+    switch (this.kind) {
+      case 'dreadnought':
+        game.fireRocket(this.pos.plus(this.volley % 2 ? -POD_OFFSET : POD_OFFSET, 22));
+        break;
+      case 'carrier': game.launchDrones(this, 2); this.cooldown = 10; break;
+      case 'warlord': game.fireSpiral(this.pos, this.volley * 24, 7); break;
+      case 'dart': game.fireOrbs(this.pos, 1, 0, true); break;
+      case 'kite': game.fireFireballs(this, 1); break;
+      case 'swift': game.fireOrbs(this.pos, 3, 18); break;
     }
   }
 }
 
-/** Stage 2: launches squadrons of drones from its deck between rocket pairs and
- *  aimed fans; adds ring bursts when it's nearly beaten. */
-export class Carrier extends Boss {
-  constructor(hp: number) {
-    super('carrier', hp);
-    this.timers = { launch: 2.0, rockets: 3.0, fan: 1.5, ring: 3.0 };
+/** All six fights use the original entry, phase transitions and spinning fireballs. */
+const BAY_OFFSETS: Record<C.BossKey, [number, number]> = {
+  rotor: [57, 8], manta: [69, -10], eclipse: [94, -30],
+  blizzard: [90, -18], furnace: [74, -40], phoenix: [90, -35],
+};
+
+export class StageBoss extends Boss {
+  private get bayPeriod(): number { return this.key === 'furnace' ? 5.8 : 7; }
+  private get launchesDarts(): boolean { return this.key === 'manta' || this.key === 'phoenix'; }
+
+  private port(side: number): Vec {
+    const [x, y] = BAY_OFFSETS[this.key];
+    return this.pos.plus(x * side, y);
+  }
+
+  drawBays(g: Painter, ox: number, oy: number): void {
+    const left = this.timers.bay ?? 2;
+    const elapsed = this.bayPeriod - left;
+    const opening = left < 1;
+    const open = clamp((opening ? 1 - left : 0.82 - elapsed) / 0.6, 0, 1);
+    const shutter = Math.round(21 * (1 - open));
+    for (const side of [-1, 1]) {
+      const center = this.port(side);
+      const x = Math.round(center.x + ox), y = Math.round(center.y + oy);
+      g.fillRect([24, 24, 34], x - 23, y - 28, 46, 56);
+      g.fillRect([6, 9, 16], x - 21, y - 26, 42, 52);
+      if (opening) g.imageCentered(this.launchesDarts ? IMG.patrol.dart[0] : IMG.drone[0], x, y);
+      for (const dir of [-1, 1]) {
+        const edge = dir < 0 ? x - 21 : x + 21 - shutter;
+        if (shutter) {
+          g.fillRect([66, 72, 81], edge, y - 26, shutter, 52);
+          for (let i = -24; i <= 24; i += 8) g.fillRect([40, 46, 53], edge, y + i, shutter, 2);
+          g.fillRect([128, 136, 138], dir < 0 ? edge + shutter - 1 : edge, y - 25, 1, 50);
+        }
+        g.fillRect(open > 0 ? C.ORANGE : [130, 143, 143], x + dir * 17 - 3, y + 24, 6, 3);
+      }
+    }
+  }
+
+  private volley = 0;
+  constructor(key: C.BossKey, hp: number) {
+    super(key, hp);
+    this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
   }
 
   protected move(dt: number): void {
-    this.angle += [0.45, 0.6, 0.8][this.phase - 1] * dt;
-    this.pos.x = C.WIDTH / 2 + this.sweep * Math.sin(this.angle);
-    this.pos.y = C.BOSS.y + 12 * Math.sin(this.angle * 2);
+    super.move(dt);
+    this.pos.y = C.BOSS.y + 12 * (1 - Math.cos(this.angle * 2));
+    if (this.key === 'manta' || this.key === 'phoenix') {
+      this.pos.y = C.BOSS.y + (this.key === 'phoenix' ? 32 : 24) * (1 - Math.cos(this.angle * 2));
+    }
   }
 
   protected attack(_dt: number, game: GameScreen): void {
     const t = this.timers, p = this.phase;
-    if (t.launch <= 0) {
-      t.launch = [5.0, 4.2, 3.4][p - 1];
-      game.launchDrones(this, 2 + p);
+    t.bay ??= 2.4;
+    if (t.bay <= 0) {
+      for (const side of [-1, 1]) game.launchEscort(this.port(side), side, this.launchesDarts);
+      t.bay = this.bayPeriod;
     }
-    if (t.rockets <= 0) {
-      t.rockets = [3.0, 2.6, 2.2][p - 1];
-      for (const side of [-1, 1]) game.fireRocket(this.pos.plus(side * this.rect.w * 0.35, this.rect.h * 0.3));
-    }
-    if (t.fan <= 0) {
-      t.fan = [2.2, 1.8, 1.5][p - 1];
-      game.fireOrbs(this.muzzle, p === 1 ? 3 : 5, 14, true);
-    }
-    if (p === 3 && t.ring <= 0) {
-      t.ring = 2.8;
-      game.fireRing(this.pos, 16);
-    }
-  }
-}
-
-/** Stage 3: sweeping spiral bullet storms in bursts, aimed fans, and homing rockets
- *  from phase 2. Flies a figure of eight. */
-export class Warlord extends Boss {
-  private spiralAngle = 0;
-  private spiralLeft = 2.5;       // seconds left in this spiral burst (negative = resting)
-  private spiralTimer = 0;
-
-  constructor(hp: number) {
-    super('warlord', hp);
-    this.timers = { fan: 1.6, rockets: 3.0 };
-  }
-
-  protected move(dt: number): void {
-    this.angle += [0.55, 0.7, 0.85][this.phase - 1] * dt;
-    this.pos.x = C.WIDTH / 2 + this.sweep * Math.sin(this.angle);
-    this.pos.y = C.BOSS.y + 30 * Math.sin(this.angle * 2);
-  }
-
-  protected attack(dt: number, game: GameScreen): void {
-    const t = this.timers, p = this.phase;
-    this.spiralLeft -= dt;
-    if (this.spiralLeft < -1.5) this.spiralLeft = 2.5;      // 2.5 s storm, 1.5 s rest
-    if (this.spiralLeft > 0) {
-      this.spiralAngle += [110, -140, 170][p - 1] * dt;     // phase 2 spins the other way
-      this.spiralTimer -= dt;
-      if (this.spiralTimer <= 0) {
-        this.spiralTimer = 0.14;
-        game.fireSpiral(this.pos.plus(0, 10), this.spiralAngle, p + 1);
+    if (t.main <= 0) {
+      const n = this.volley++;
+      const wing = this.rect.w * 0.33;
+      switch (this.key) {
+        case 'rotor':
+          game.fireOrbs(this.pos.plus(n % 2 ? wing : -wing, 50), 3 + 2 * (p - 1), 16, true);
+          t.main = 1.65 - p * 0.19;
+          break;
+        case 'manta':
+          for (const side of [-1, 1]) {
+            game.firePattern(this.pos.plus(wing * side, 10), 'blade', 90 + side * (20 + n % 5 * 9), -side);
+          }
+          t.main = n % 5 === 4 ? 1.5 : 0.25;
+          break;
+        case 'eclipse':
+          game.fireSpiral(this.muzzle, 90 + (n % 9) * (n % 18 < 9 ? 18 : -18), p + 2);
+          t.main = n % 9 === 8 ? 1.4 : 0.17;
+          break;
+        case 'blizzard': {
+          // Alternate the open lane between left, centre and right.
+          const gap = [2, 5, 8, 5][n % 4];
+          for (let lane = 0; lane < 11; lane++) {
+            if (Math.abs(lane - gap) > 1) game.firePattern(new Vec(25 + lane * 40, this.pos.y + 34), 'shard', 90);
+          }
+          t.main = 2.25 - p * 0.22;
+          break;
+        }
+        case 'furnace':
+          for (let j = 0; j < 10 + p * 2; j++) {
+            game.firePattern(this.pos.plus(n % 2 ? wing : -wing, 8), 'ember', 360 * j / (10 + p * 2) + n * 11);
+          }
+          t.main = n % 2 ? 2.1 : 0.48;
+          break;
+        case 'phoenix':
+          if (n % 12 < 8) {
+            for (const side of [-1, 1]) game.fireSpiral(this.pos.plus(side * wing, 10), 90 + side * (n % 12 * 13 - 45), 2);
+          } else {
+            for (const offset of [-18, 0, 18]) game.firePattern(this.muzzle, 'shard', 90 + offset + (n % 12 - 9) * 8);
+          }
+          t.main = n % 12 === 11 ? 1.6 : 0.27;
+          break;
       }
     }
-    if (t.fan <= 0) {
-      t.fan = [2.0, 1.7, 1.4][p - 1];
-      game.fireOrbs(this.muzzle, 5, 12, true);
-    }
-    if (p >= 2 && t.rockets <= 0) {
-      t.rockets = p === 2 ? 3.0 : 2.4;
-      for (const dx of [-30, 30]) game.fireRocket(this.pos.plus(dx, this.rect.h / 2 - 20), 1.5);
+    if (t.extra > 0) return;
+    t.extra = 5 - p * 0.6;
+    switch (this.key) {
+      case 'rotor':
+        for (const side of [-1,1]) {
+          game.firePattern(this.pos.plus(side * 110, 48), 'shard', 90 + side * 12);
+          if (p > 1) game.fireRocket(this.pos.plus(side * 36, 0));
+        }
+        break;
+      case 'manta': game.fireRing(this.muzzle, 8 + 2 * p); break;
+      case 'eclipse':
+        for (const side of [-1,1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
+        break;
+      case 'blizzard': if (p > 1) game.fireRocket(this.muzzle); break;
+      case 'furnace': break; // Its faster bays handle the extra attack.
+      case 'phoenix':
+        for (const x of [-44, 44]) game.fireRocket(this.pos.plus(x, 0), 0.45 * p);
+        break;
     }
   }
 }
-
-export const BOSS_TYPES: Record<C.BossKey, new (hp: number) => Boss> = {
-  dreadnought: Dreadnought, carrier: Carrier, warlord: Warlord,
-};
 
 // -------------------------------------------------------------- score rings ---
 
-/** Green score ring (from enemy.png). Pops out of kills and flies to you when close. */
+/** Shared movement, with the pickup type retained across tab transfers. */
 export class Ring extends Entity {
-  private anim = new Anim(IMG.ring, 0.08);
+  private anim: Anim;
   private vel: Vec;
 
-  constructor(pos: Vec, burst = true) {
-    super(IMG.ring[0], pos.x, pos.y);
-    this.anim.index = Math.floor(Math.random() * IMG.ring.length);
+  constructor(pos: Vec, burst = true, readonly coin = false) {
+    const frames = coin ? IMG.coin : IMG.ring;
+    super(frames[0], pos.x, pos.y);
+    this.anim = new Anim(frames, 0.08);
+    this.anim.index = Math.floor(Math.random() * frames.length);
     const angle = rand(0, Math.PI * 2);
     const speed = burst ? rand(40, 130) : rand(0, 30);
     this.vel = new Vec(Math.cos(angle) * speed, Math.sin(angle) * speed - 60);
@@ -758,7 +847,7 @@ export class Ring extends Entity {
     let pulled = false;
     if (player) {
       const toPlayer = player.pos.minus(this.pos);
-      const reach = C.RING_MAGNET * (player.magnetBoost ? 2 : 1);
+      const reach = C.RING_MAGNET * (player.boosting ? 2 : 1);
       const d2 = toPlayer.lengthSq();
       if (d2 > 1 && d2 < reach * reach) {
         this.vel = toPlayer.unit().times(520);
@@ -785,7 +874,9 @@ export const POWERUPS: Record<PowerKind, { color: C.RGB; name: string; desc: str
   missile: { color: C.PURPLE, name: 'MISSILES', desc: 'HOMING ROCKETS FOR 12S', weight: 12 },
   shield: { color: C.CYAN, name: 'SHIELD', desc: 'BLOCKS ALL DAMAGE FOR 8S', weight: 12 },
   heal: { color: C.RED, name: 'REPAIR', desc: 'RESTORES 30 HEALTH', weight: 16 },
-  energy: { color: C.BLUE, name: 'OVERDRIVE', desc: 'FREE BOOST FOR 6S', weight: 8 },
+  pulse: { color: [85, 190, 255], name: 'PULSE', desc: 'SHOTS DROP LOOT', weight: 5 },
+  salvo: { color: [255, 155, 85], name: 'SALVO', desc: 'SIX HOMING MISSILES', weight: 6 },
+  bank: { color: [255, 200, 90], name: 'BANK', desc: 'GRAB COINS AND RINGS', weight: 5 },
   bomb: { color: [235, 235, 245], name: 'BOMB', desc: 'X TO DETONATE', weight: 10 },
 };
 
