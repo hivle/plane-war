@@ -118,16 +118,14 @@ function load<T extends Entity>(obj: T, data: Data): T {
 
 // ----------------------------------------------------------------- snapshot ---
 
-/** What is on screen now, ready to be saved. */
-function snapshot(app: App): Data {
+/** Which screen is showing, and the game whose run should be saved with it (if any). */
+function screenNow(app: App): { screen: string; game: GameScreen | null } {
   const game = app.screens.find((s): s is GameScreen => s instanceof GameScreen);
   const over = app.screens.find((s): s is GameOver => s instanceof GameOver);
-  if (!game) return { v: VERSION, screen: 'menu' };
-  if (over) {
-    if (!over.enteringName) return { v: VERSION, screen: 'gameover' };    // score already dealt with: nothing left to carry over
-    return { v: VERSION, screen: 'gameover', run: dumpRun(game) };
-  }
-  return { v: VERSION, screen: app.top === game ? 'playing' : 'paused', run: dumpRun(game) };
+  if (!game) return { screen: 'menu', game: null };
+  // Game over with the score already dealt with: nothing left to carry over.
+  if (over) return { screen: 'gameover', game: over.enteringName ? game : null };
+  return { screen: app.top === game ? 'playing' : 'paused', game };
 }
 
 function dumpRun(game: GameScreen): Data {
@@ -193,17 +191,19 @@ function loadRun(app: App, run: Data): GameScreen {
 // ---------------------------------------------------------- browser storage ---
 
 let timer = 0;
-let lastScreen: unknown = null;
+let lastScreen: string | null = null;
 
 /** Called every frame: writes a snapshot about once a second, and at once when the
  *  screen changes (so a pause is saved the moment it happens). */
 export function autosave(app: App, dt: number): void {
   try {
     timer -= dt;
-    const snap = snapshot(app);
-    if (timer > 0 && snap.screen === lastScreen) return;
+    const { screen, game } = screenNow(app);
+    if (timer > 0 && screen === lastScreen) return;
     timer = SAVE_EVERY;
-    lastScreen = snap.screen;
+    lastScreen = screen;
+    const snap: Data = { v: VERSION, screen };
+    if (game) snap.run = dumpRun(game);
     localStorage.setItem(LIVE_KEY, JSON.stringify(snap));
   } catch {
     // storage blocked or full: the game still works

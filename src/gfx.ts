@@ -302,7 +302,7 @@ export function rotate(src: Tex, degrees: number): Tex {
 
 /** Turned copy with the angle rounded to `step` degrees; each angle is made once. */
 export function rotated(src: Tex, degrees: number, step = 10): Tex {
-  const angle = ((Math.round(degrees / step) * step) % 360 + 360) % 360;
+  const angle = ((roundHalfEven(degrees / step) * step) % 360 + 360) % 360;
   if (angle === 0) return src;
   src.rotations ??= new Map();
   let out = src.rotations.get(angle);

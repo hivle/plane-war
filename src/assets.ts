@@ -299,7 +299,9 @@ export function setSfxVolume(volume: number): void {
 }
 
 export function play(name: string): void {
-  if (!sound || sfxVolume <= 0) return;
+  // While the browser still has audio locked (before the first click or key press), a
+  // sound would wait and then play late, all at once with the others: skip it.
+  if (!sound || sound.locked || sfxVolume <= 0) return;
   try {
     sound.play(`sfx_${name}`, { volume: sfxVolume });
   } catch {

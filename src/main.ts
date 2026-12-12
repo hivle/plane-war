@@ -71,6 +71,7 @@ class Game extends Phaser.Scene {
     });
     window.addEventListener('keyup', (e) => app.keys.delete(e.code));
     window.addEventListener('blur', () => app.focusLost());
+    window.addEventListener('focus', () => app.guardClicks());    // the click that refocuses the window isn't for us
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) app.focusLost();
     });
