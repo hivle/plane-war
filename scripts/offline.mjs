@@ -1,8 +1,9 @@
-// Package a personal, self-contained browser copy separately from the public site.
+// Package the game as one self-contained HTML file that plays without internet.
+// It is the same build as the website, with every file from resources/ inside.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { extname } from 'node:path';
 
-const dir = 'dist-personal/';
+const dir = 'dist-offline/';
 const html = readFileSync(dir + 'index.html', 'utf8');
 const entry = html.match(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/);
 if (!entry) throw Error('Missing Vite entry point');
@@ -12,7 +13,7 @@ const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp'
 const files = {};
 for (const path of readdirSync(dir, { recursive: true })) {
   const type = types[extname(path)];
-  if (type && path !== 'ASSETS.md') {
+  if (type) {
     files[path.replaceAll('\\', '/')] = [type, readFileSync(dir + path, 'base64')];
   }
 }

@@ -44,12 +44,10 @@ const SFX_FILES = [
   'wave', 'boss_warning', 'game_over', 'phase', 'menu_move', 'menu_select', 'menu_back',
 ];
 
-// Stage 1's own track (resources/sound/stage1.ogg and .mp3) is also the title theme.
-// Until that file is in the repository, the menu and stage 1 use the older tracks.
-declare const __STAGE1__: boolean;
+// Share one track so starting Desert Canyon keeps the menu music playing.
 const MUSIC_FILES: Record<C.MusicTrack, string> = {
-  game: __STAGE1__ ? 'stage1' : 'stage2',
-  menu: __STAGE1__ ? 'stage1' : 'menu',
+  game: 'stage1',
+  menu: 'stage1',
   stage2: 'stage2', stage3: 'stage3', boss: 'boss',
 };
 // Match the menu at -16.7 integrated LUFS before the player's music slider.
@@ -63,7 +61,6 @@ export function queueFiles(scene: Phaser.Scene): void {
   for (const name of SFX_FILES) {
     scene.load.audio(`sfx_${name}`, [url(`sound/sfx/${name}.ogg`), url(`sound/sfx/${name}.mp3`)]);
   }
-  queueMusic(scene, MUSIC_FILES.menu);
   scene.load.text('credits', url('CREDITS.md'));
 }
 
@@ -71,7 +68,8 @@ function queueMusic(scene: Phaser.Scene, file: string): void {
   scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(`sound/${file}.mp3`)]);
 }
 
-/** Fetch the in-game music in the background, so the title screen appears sooner. */
+/** Fetch the music in the background, so the title screen appears at once; each
+ *  track starts as soon as it has arrived if it is the one that should be playing. */
 export function loadRestOfMusic(scene: Phaser.Scene): void {
   for (const file of new Set(Object.values(MUSIC_FILES))) {
     if (!scene.cache.audio.exists(`music_${file}`)) queueMusic(scene, file);

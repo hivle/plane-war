@@ -18,7 +18,7 @@ You need [Node.js](https://nodejs.org/) 20 or newer.
 npm install        # once
 npm run dev        # play it at the address it prints; reloads as you edit
 npm run build      # make the website in dist/
-npm run offline    # build dist-personal/PlaneWar.html
+npm run offline    # the same game as one file, dist-offline/PlaneWar.html, that plays without internet
 npm run check      # check the code for type errors
 ```
 
@@ -92,7 +92,7 @@ the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-See [credits](resources/CREDITS.md) for the original assets. Stage 1's own music, `resources/sound/stage1.ogg` (with an `.mp3` copy for older Safari), also plays as the title theme; until it is added, the menu and Stage 1 use the menu and Stage 2 tracks.
+See [credits](resources/CREDITS.md) for the original assets. Guile Stage from Street Fighter (`resources/sound/stage1.ogg`, with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen straight into Desert Canyon.
 
 ## Project layout
 
