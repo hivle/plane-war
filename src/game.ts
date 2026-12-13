@@ -613,8 +613,15 @@ export class GameScreen extends Screen {
   // ------------------------------------------------------- rings & drops ---
   private spawnRings(pos: Vec, count: number, burst = true): void {
     for (let i = 0; i < count; i++) {
-      if (this.rings.length >= C.MAX_RINGS) this.score += round(C.RING_POINTS * this.mods.score);   // too many: pay out now
-      else this.rings.push(new Ring(pos, burst, ++this.lootIndex % 3 === 0));
+      const coin = ++this.lootIndex % 3 === 0;      // every third piece of loot is a coin
+      if (this.rings.length < C.MAX_RINGS) {
+        this.rings.push(new Ring(pos, burst, coin));
+      } else {
+        // Too much loot on screen: pay it out now (base points, no multiplier). A coin
+        // still counts toward the coin bonus.
+        this.score += round(C.RING_POINTS * (coin ? 3 : 1) * this.mods.score);
+        if (coin) this.countCoin();
+      }
     }
   }
 
@@ -631,22 +638,30 @@ export class GameScreen extends Screen {
     this.shots = [];
   }
 
-  private collectRing(coin: boolean): void {
+  /** `quiet` skips the chime, for collecting many at once (BANK). */
+  private collectRing(coin: boolean, quiet = false): void {
     const p = this.player;
-    if (coin) this.coinsCollected += 1;
     this.multiplier = Math.min(C.MAX_MULTIPLIER, this.multiplier + (coin ? 0 : C.RING_MULT_STEP));
     this.bestMultiplier = Math.max(this.bestMultiplier, this.multiplier);
     this.multHold = C.MULT_HOLD;
     this.score += this.points(C.RING_POINTS * (coin ? 3 : 1));
     p.energy = Math.min(C.ENERGY_MAX, p.energy + C.RING_ENERGY);
-    this.ringStep = this.ringStepTimer > 0 ? Math.min(7, this.ringStep + 1) : 0;
-    this.ringStepTimer = 0.4;
-    assets.play(`ring${this.ringStep}`);
-    if (coin && this.coinsCollected % C.COINS_PER_BONUS === 0) {
-      // Avoid bonus effects that can generate or collect more coins recursively.
-      this.collect(p.health <= C.PLAYER_HEALTH - C.HEAL_AMOUNT ? 'heal' : 'rapid');
-      this.popup(`${C.COINS_PER_BONUS} COINS`, C.HIGHLIGHT, p.pos.x, p.pos.y - 60);
+    if (!quiet) {
+      this.ringStep = this.ringStepTimer > 0 ? Math.min(7, this.ringStep + 1) : 0;
+      this.ringStepTimer = 0.4;
+      assets.play(`ring${this.ringStep}`);
     }
+    if (coin) this.countCoin();
+  }
+
+  /** One more coin. Every COINS_PER_BONUS of them grant REPAIR (when hurt) or RAPID. */
+  private countCoin(): void {
+    this.coinsCollected += 1;
+    if (this.coinsCollected % C.COINS_PER_BONUS !== 0) return;
+    const p = this.player;
+    // Avoid bonus effects that can generate or collect more coins recursively.
+    this.collect(p.health <= C.PLAYER_HEALTH - C.HEAL_AMOUNT ? 'heal' : 'rapid');
+    this.popup(`${C.COINS_PER_BONUS} COINS`, C.HIGHLIGHT, p.pos.x, p.pos.y - 60);
   }
 
   /** Weighted random kind, nudged toward what the player needs right now. */
@@ -717,7 +732,7 @@ export class GameScreen extends Screen {
       this.bestMultiplier = Math.max(this.bestMultiplier, this.multiplier);
       this.multHold = C.MULT_HOLD;
       for (const ring of this.rings) {
-        if (ring.alive) { ring.kill(); this.collectRing(ring.coin); }
+        if (ring.alive) { ring.kill(); this.collectRing(ring.coin, true); }   // one pick-up sound, not one per ring
       }
     } else if (kind === 'bomb') {
       if (p.bombs < C.MAX_BOMBS) {

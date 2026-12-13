@@ -84,16 +84,22 @@ export class Entity {
 
 // ------------------------------------------------------------------- player ---
 
-/** Mask of a shrunken, centred copy of the plane: enemy shots must reach its middle. */
-function coreMask(image: Tex): Mask {
-  const { canvas, ctx } = blank(image.w, image.h);
-  const w = Math.trunc(image.w * C.CORE_HITBOX), h = Math.trunc(image.h * C.CORE_HITBOX);
-  ctx.drawImage(image.canvas, 0, 0, image.w, image.h,
-    Math.floor(image.w / 2) - Math.floor(w / 2), Math.floor(image.h / 2) - Math.floor(h / 2), w, h);
-  return maskOf(tex(canvas));
+/** Enemy shots must reach the middle of the plane: the original plane shrunk to
+ *  CORE_HITBOX and centred on a canvas the size of the current body, so the core is
+ *  the same size and in the same place at every power level. */
+const cores = new Map<Tex, Mask>();
+function coreFor(body: Tex): Mask {
+  let core = cores.get(body);
+  if (!core) {
+    const { canvas, ctx } = blank(body.w, body.h);
+    const plane = IMG.player;
+    const w = Math.trunc(plane.w * C.CORE_HITBOX), h = Math.trunc(plane.h * C.CORE_HITBOX);
+    ctx.drawImage(plane.canvas, 0, 0, plane.w, plane.h,
+      Math.floor(body.w / 2) - Math.floor(w / 2), Math.floor(body.h / 2) - Math.floor(h / 2), w, h);
+    cores.set(body, core = maskOf(tex(canvas)));
+  }
+  return core;
 }
-
-let playerCore: Mask | undefined;
 
 export type HitResult = 'shield' | 'hurt' | 'dead' | null;
 
@@ -127,15 +133,24 @@ export class Player extends Entity {
 
   constructor(public bombs = 2, private invulnTime = 1.0, private regen = false) {
     super(IMG.player, C.WIDTH / 2, C.HEIGHT - 110);
-    // A cosmetic upgrade or turn never changes the hitbox.
-    this.coreMask = playerCore ??= coreMask(IMG.player);
+    this.coreMask = coreFor(IMG.player);
+  }
+
+  /** The body that touches enemies and collects pick-ups is the current power level's
+   *  airframe in level flight, so it matches what is drawn; turning never changes it. */
+  private fitBody(): void {
+    const body = IMG.flight[this.weapon - 1].level;
+    if (body === this.image) return;
+    this.setImage(body);
+    this.coreMask = coreFor(body);
   }
 
   update(dt: number, keys: Set<string>): void {
+    this.fitBody();
     const held = (...codes: string[]): number => (codes.some((c) => keys.has(c)) ? 1 : 0);
     let dx = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
     let dy = held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp');
-    const halfW = IMG.flight[this.weapon - 1].level.w / 2, halfH = this.rect.h / 2;
+    const halfW = this.rect.w / 2, halfH = this.rect.h / 2;
     // Pushing into a screen edge isn't movement: no diagonal slowdown while
     // sliding along an edge, and no boost trail while pinned against one.
     if ((dx < 0 && this.pos.x <= halfW) || (dx > 0 && this.pos.x >= C.WIDTH - halfW)) dx = 0;

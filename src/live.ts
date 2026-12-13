@@ -75,7 +75,7 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
     return new PatternShot(new Vec(), vec(d.vel), d.kind);
   }],
   ['EnemyShot', EnemyShot, () => new EnemyShot(new Vec(), new Vec(), 0)],
-  ['Ring', Ring, (d) => new Ring(new Vec(), false, d.coin !== false)],
+  ['Ring', Ring, (d) => new Ring(new Vec(), false, d.coin === true)],
   ['PowerUp', PowerUp, (d) => {
     if (!POWER_KINDS.includes(d.kind as PowerKind)) throw new Error('bad power-up');
     return new PowerUp(d.kind as PowerKind, new Vec());
@@ -173,8 +173,7 @@ function loadRun(app: App, run: Data): GameScreen {
   const g = game as unknown as Fields;
   const saved = run.game as Fields;
   for (const name of GAME_FIELDS) {
-    const value = saved[name] ?? (name === 'coinsCollected' ? saved.ringsCollected :
-      name === 'lootIndex' ? 0 : saved[name]);
+    const value = saved[name];
     if (!(typeof value === 'number' && Number.isFinite(value)) && !(name === 'deadTimer' && value === null)) {
       throw new Error(`bad ${name}`);
     }
@@ -182,7 +181,7 @@ function loadRun(app: App, run: Data): GameScreen {
   }
   const map = g.bgIndex as number;
   if (!Number.isInteger(map) || map < 0 || map >= IMG.backgrounds.length) throw new Error('bad map');
-  // Older snapshots can be in the second half of the former mirrored desert.
+  // Keep the scroll position inside the map, whatever was saved.
   g.bgY = (g.bgY as number) % IMG.backgrounds[map].h;
   g.plan = (run.plan as [number, string][]).map(([when, kind]) => [Number(when), String(kind)]);
   const banner = run.banner as { title: string; sub: string; color: number[]; left: number } | null;

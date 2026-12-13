@@ -85,8 +85,11 @@ export const POWERUP_MAGNET = 90;     // pulled toward the player within this di
 export const PITY_TIME = 40;          // if nothing has dropped for this long, the next kill drops
 export const TUTORIAL_KILL = 10;      // this kill of the run always drops POWER
 // Weapon level a player "should" have on each wave; POWER drops more often when behind.
+// Starting on a later stage gives the level for its first wave (stage 3: 4, stage 4 on: 5).
+// From wave 16 (stage 4) the full level 5 is expected.
 export const EXPECTED_LEVEL: Record<number, number> = {
   1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 4, 9: 4, 10: 4,
+  11: 4, 12: 4, 13: 4, 14: 4, 15: 4,
 };
 
 // --- Score rings ----------------------------------------------------------------------
