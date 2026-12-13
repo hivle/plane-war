@@ -426,7 +426,7 @@ const CREDIT_LINES = [
   ['ORIGINAL GAME', 'GRADE 10 CS PROJECT'],
   ['ENGINE', 'PHASER'],
   ['FONT', 'KARMATIC ARCADE'],
-  ['STAGE 1 MUSIC', 'GUILE THEME - STREET FIGHTER II'],
+  ['MUSIC', 'STAGE 1 THEME'],
 ];
 
 class Credits extends MenuScreen {

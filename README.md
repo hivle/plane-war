@@ -92,7 +92,7 @@ the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-See [credits](resources/CREDITS.md) for the original assets. Guile Stage from Street Fighter (`resources/sound/stage1.ogg`, with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen straight into Desert Canyon.
+See [credits](resources/CREDITS.md) for the original assets. The stage 1 theme (`resources/sound/stage1.ogg`, with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen straight into Desert Canyon.
 
 ## Project layout
 

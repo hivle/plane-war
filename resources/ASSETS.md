@@ -9,11 +9,11 @@ be PNG with a transparent background, seen from above, with ships' noses
 pointing **down** for enemies.
 
 Third-party files and their licences are listed in [`CREDITS.md`](CREDITS.md).
-They are all CC0 except the Guile Stage music, and the in-game Credits screen reads that file.
+They are all CC0, and the in-game Credits screen reads that file.
 
 **The original assets are always kept and used:** `plane.png`, `HENRY.png`,
 `enemy.png`, `explosion.png`, `sprites/bullet.png`, `background.jpg`,
-`menupicture.jpg`, `Fonts/ka1.ttf` and the Guile Stage music (`sound/stage1.ogg`). New files
+`menupicture.jpg`, `Fonts/ka1.ttf` and the stage 1 theme (`sound/stage1.ogg`). New files
 only fill in things that had no art before; none of them replace an original.
 
 ## Art
@@ -46,7 +46,7 @@ pick-ups should avoid those colours.
 
 | File | Plays during |
 | --- | --- |
-| `stage1.ogg` | Menu and Desert Canyon (Guile Stage) |
+| `stage1.ogg` | Stage 1 theme: the menus and Desert Canyon |
 | `menu.ogg` | Original menu track, retained as an alternate |
 | `stage2.ogg` | Stage 2 |
 | `stage3.ogg` | Stage 3 |
