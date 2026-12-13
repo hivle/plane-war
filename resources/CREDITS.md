@@ -1,10 +1,12 @@
 # Credits
 
-Third-party art, music and sound effects in `resources/`. Everything listed here is
-CC0 (public domain); credit is given anyway as thanks. Files not listed (`plane.png`,
+Third-party art, music and sound effects in `resources/`. The table below lists
+CC0 assets. Files not listed (`plane.png`,
 `HENRY.png`, `enemy.png`, `explosion.png`, `background.jpg`, `menupicture.jpg`,
 `Fonts/ka1.ttf` and `sprites/bullet.png`) were already in the project and are not
 covered by this file.
+
+The menu and Desert Canyon use Guile Stage from Street Fighter (Capcom), supplied with the original project as an MP3 and converted to OGG. This track is separate from the CC0 assets below.
 
 | File | Source | Author | Licence | Notes |
 | --- | --- | --- | --- | --- |

@@ -25,7 +25,7 @@ for (const [name, [type, data]] of Object.entries(${JSON.stringify(files)})) {
   const address = URL.createObjectURL(new Blob([bytes], {type}));
   window.planeFiles[name] = address;
   if (type === 'audio/mpeg') {
-    window.planeFiles[name.includes('Guile') ? 'sound/stage1.ogg' : name.replace('.mp3','.ogg')] = address;
+    window.planeFiles[name.replace('.mp3','.ogg')] = address;
   }
 }
 </script><script type="module">${code}</script>`;

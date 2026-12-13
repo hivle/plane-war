@@ -89,7 +89,7 @@ the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-See [credits](resources/CREDITS.md) for the original assets. Local development and offline builds can use an optional personal theme when both stage1.ogg and Street Fighter - Guile Stage.mp3 are present in resources/sound/. Public builds always use the menu and Stage 2 tracks.
+See [credits](resources/CREDITS.md) for the original assets. Guile Stage plays continuously from the menu into Desert Canyon. Both builds use `resources/sound/stage1.ogg` with an MP3 fallback.
 
 ## Project layout
 

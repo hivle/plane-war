@@ -46,8 +46,9 @@ pick-ups should avoid those colours.
 
 | File | Plays during |
 | --- | --- |
-| `menu.ogg` | Menus |
-| `stage2.ogg` | Stage 2, and stage 1 until it has a track of its own |
+| `stage1.ogg` | Menu and Desert Canyon (Guile Stage) |
+| `menu.ogg` | Original menu track, retained as an alternate |
+| `stage2.ogg` | Stage 2 |
 | `stage3.ogg` | Stage 3 |
 | `boss.ogg` | Boss fights |
 

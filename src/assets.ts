@@ -44,11 +44,10 @@ const SFX_FILES = [
   'wave', 'boss_warning', 'game_over', 'phase', 'menu_move', 'menu_select', 'menu_back',
 ];
 
-// Local builds can opt into the original stage one soundtrack.
-declare const __LOCAL_THEME__: boolean;
+// Share one track so starting Desert Canyon keeps the menu music playing.
 const MUSIC_FILES: Record<C.MusicTrack, string> = {
-  game: __LOCAL_THEME__ ? 'stage1' : 'stage2',
-  menu: __LOCAL_THEME__ ? 'stage1' : 'menu',
+  game: 'stage1',
+  menu: 'stage1',
   stage2: 'stage2', stage3: 'stage3', boss: 'boss',
 };
 // Match the menu at -16.7 integrated LUFS before the player's music slider.
@@ -67,7 +66,7 @@ export function queueFiles(scene: Phaser.Scene): void {
 }
 
 function queueMusic(scene: Phaser.Scene, file: string): void {
-  scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(file === 'stage1' ? 'sound/Street Fighter - Guile Stage.mp3' : `sound/${file}.mp3`)]);
+  scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(`sound/${file}.mp3`)]);
 }
 
 /** Fetch the in-game music in the background, so the title screen appears sooner. */
