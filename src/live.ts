@@ -77,7 +77,6 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
   ['EnemyShot', EnemyShot, () => new EnemyShot(new Vec(), new Vec(), 0)],
   ['Ring', Ring, (d) => new Ring(new Vec(), false, d.coin !== false)],
   ['PowerUp', PowerUp, (d) => {
-    if (d.kind === 'energy') d.kind = 'rapid'; // migrate old in-flight pickups
     if (!POWER_KINDS.includes(d.kind as PowerKind)) throw new Error('bad power-up');
     return new PowerUp(d.kind as PowerKind, new Vec());
   }],

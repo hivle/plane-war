@@ -17,8 +17,8 @@ const url = (path: string): string => embedded?.[path] ?? `${path}?v=${__BUILD__
 
 // ----------------------------------------------------------------- files ---
 
-export type PowerKind = 'power' | 'rapid' | 'missile' | 'shield' | 'heal' | 'bomb' | 'pulse' | 'salvo' | 'bank';
-export const POWER_KINDS: PowerKind[] = ['power', 'rapid', 'missile', 'shield', 'heal', 'bomb', 'pulse', 'salvo', 'bank'];
+export type PowerKind = 'power' | 'rapid' | 'missile' | 'shield' | 'heal' | 'energy' | 'bomb' | 'pulse' | 'salvo' | 'bank';
+export const POWER_KINDS: PowerKind[] = ['power', 'rapid', 'missile', 'shield', 'heal', 'energy', 'bomb', 'pulse', 'salvo', 'bank'];
 
 const PICTURES: Record<string, string> = {
   plane: 'plane.png',
@@ -44,11 +44,12 @@ const SFX_FILES = [
   'wave', 'boss_warning', 'game_over', 'phase', 'menu_move', 'menu_select', 'menu_back',
 ];
 
-// Local builds can opt into the original stage one soundtrack.
-declare const __LOCAL_THEME__: boolean;
+// Stage 1's own track (resources/sound/stage1.ogg and .mp3) is also the title theme.
+// Until that file is in the repository, the menu and stage 1 use the older tracks.
+declare const __STAGE1__: boolean;
 const MUSIC_FILES: Record<C.MusicTrack, string> = {
-  game: __LOCAL_THEME__ ? 'stage1' : 'stage2',
-  menu: __LOCAL_THEME__ ? 'stage1' : 'menu',
+  game: __STAGE1__ ? 'stage1' : 'stage2',
+  menu: __STAGE1__ ? 'stage1' : 'menu',
   stage2: 'stage2', stage3: 'stage3', boss: 'boss',
 };
 // Match the menu at -16.7 integrated LUFS before the player's music slider.
@@ -67,7 +68,7 @@ export function queueFiles(scene: Phaser.Scene): void {
 }
 
 function queueMusic(scene: Phaser.Scene, file: string): void {
-  scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(file === 'stage1' ? 'sound/Street Fighter - Guile Stage.mp3' : `sound/${file}.mp3`)]);
+  scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(`sound/${file}.mp3`)]);
 }
 
 /** Fetch the in-game music in the background, so the title screen appears sooner. */

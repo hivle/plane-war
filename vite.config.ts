@@ -29,10 +29,10 @@ export default defineConfig(({ mode }) => ({
   base: './',                   // works at henrywu.app/ and at <user>.github.io/<repo>/
   publicDir: 'resources',       // art, sound and the font are served as they are
   define: {
-    __LOCAL_THEME__: (mode === 'development' || mode === 'personal') &&
-      existsSync('resources/sound/stage1.ogg') && existsSync('resources/sound/Street Fighter - Guile Stage.mp3'),
+    // Stage 1's own music (also the title theme), once it is in resources/sound/.
+    __STAGE1__: existsSync('resources/sound/stage1.ogg') && existsSync('resources/sound/stage1.mp3'),
     __BUILD__: JSON.stringify(buildId()),
   },
   build: { outDir: 'dist', chunkSizeWarningLimit: 2000 },
-  plugins: mode === 'personal' ? [] : [leaveOut(['sound/Street Fighter - Guile Stage.mp3', 'sound/stage1.ogg', 'ASSETS.md'])],
+  plugins: mode === 'personal' ? [] : [leaveOut(['sound/Street Fighter - Guile Stage.mp3', 'ASSETS.md'])],
 }));

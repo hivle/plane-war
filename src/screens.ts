@@ -126,7 +126,7 @@ export class MainMenu extends MenuScreen {
 }
 
 const DIFFICULTY_TEXT: Record<C.Difficulty, string> = {
-  easy: 'WEAKER ENEMIES - LESS DAMAGE - 3 BOMBS',
+  easy: 'WEAKER ENEMIES - 3 BOMBS - ENERGY REFILLS',
   normal: 'THE INTENDED CHALLENGE - 2 BOMBS',
   hard: 'TOUGHER ENEMIES - FASTER SHOTS - SCORE X1.5',
 };
@@ -336,9 +336,9 @@ export class HowToPlay extends MenuScreen {
 
   private controls(p: Painter, box: Rect): void {
     const rows = [
-      ['WASD', 'FLY'], ['ARROWS', 'ALSO FLY'], ['SHIFT', 'UNLIMITED BOOST'],
+      ['WASD', 'FLY'], ['ARROWS', 'ALSO FLY'], ['SHIFT', 'BOOST WHILE MOVING'],
       ['X OR B', 'DROP A BOMB'], ['P OR ESC', 'PAUSE'],
-      ['FIRE', 'AUTOMATIC'], ['RINGS', 'RAISE THE MULTIPLIER'],
+      ['FIRE', 'AUTOMATIC'], ['ENERGY', 'RINGS AND ENERGY PICK-UPS'], ['RINGS', 'RAISE THE MULTIPLIER'],
       ['COINS', 'SCORE AND BONUS PICKUPS'], ['BOSS', 'EVERY 5TH WAVE'],
     ];
     let y = box.top + 30;
@@ -356,12 +356,12 @@ export class HowToPlay extends MenuScreen {
       p.imageCentered(IMG.powerup[kind], box.left + 34, y);
       p.text(info.name, C.TEXT_SMALL, info.color, box.left + 62, y, 'midleft');
       p.text(info.desc, C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
-      y += 37;
+      y += 33;
     }
     p.imageCentered(IMG.ring[0], box.left + 34, y);
     p.text('RING', C.TEXT_SMALL, C.GREEN, box.left + 62, y, 'midleft');
     p.text('RAISE THE MULTIPLIER', C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
-    y += 37;
+    y += 33;
     p.imageCentered(IMG.coin[0], box.left + 34, y);
     p.text('COIN', C.TEXT_SMALL, C.HIGHLIGHT, box.left + 62, y, 'midleft');
     p.text(`${C.COINS_PER_BONUS} FOR RAPID OR REPAIR`, C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');

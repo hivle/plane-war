@@ -82,21 +82,21 @@ export class GameScreen extends Screen {
   private bossGhost = 0;                    // boss bar's lagging "damage" segment
   private deadTimer: number | null = null;  // counts down after the player explodes
 
-  private healthBox: HudBox;
-  private statusBox: HudBox;
+  private console: HudBox;                  // bottom-left HP, energy, power and bombs
 
   constructor(app: App, difficulty: C.Difficulty, readonly startStage = 0) {
     super(app);
     this.difficulty = difficulty in C.DIFFICULTIES ? difficulty : 'normal';
     this.mods = C.DIFFICULTIES[this.difficulty];
-    this.player = new Player(this.mods.bombs, this.mods.invuln);
+    this.player = new Player(this.mods.bombs, this.mods.invuln, this.mods.regen);
     this.bgIndex = startStage;
     // Starting on a later stage: begin at its first wave with the gun you'd have by then.
     this.wave = startStage * C.BOSS_EVERY;
     this.player.weapon = C.EXPECTED_LEVEL[this.wave + 1] ?? C.MAX_WEAPON_LEVEL;
 
-    this.healthBox = new HudBox(new Rect(8, C.HEIGHT - 88, 118, 16));
-    this.statusBox = new HudBox(new Rect(8, C.HEIGHT - 72, 170, 66));
+    // One box for the whole bottom-left console, so it fades as a single piece
+    // whenever the plane flies over any part of it.
+    this.console = new HudBox(new Rect(8, C.HEIGHT - 104, 170, 98));
     this.nextWave();
   }
 
@@ -638,6 +638,7 @@ export class GameScreen extends Screen {
     this.bestMultiplier = Math.max(this.bestMultiplier, this.multiplier);
     this.multHold = C.MULT_HOLD;
     this.score += this.points(C.RING_POINTS * (coin ? 3 : 1));
+    p.energy = Math.min(C.ENERGY_MAX, p.energy + C.RING_ENERGY);
     this.ringStep = this.ringStepTimer > 0 ? Math.min(7, this.ringStep + 1) : 0;
     this.ringStepTimer = 0.4;
     assets.play(`ring${this.ringStep}`);
@@ -656,6 +657,7 @@ export class GameScreen extends Screen {
       let w = POWERUPS[kind].weight;
       if (kind === 'power') w = p.weapon >= C.MAX_WEAPON_LEVEL ? 5 : p.weapon < expected ? 60 : 20;
       else if (kind === 'heal') w *= p.health < 50 ? 2 : p.health >= 90 ? 0.25 : 1;
+      else if (kind === 'energy') w *= p.energy < 40 ? 2.5 : p.energy >= 90 ? 0.2 : 1;
       else if (kind === 'shield' && p.shield > 4) w = 0;
       else if ((kind === 'rapid' && p.rapid > 0) || (kind === 'missile' && p.missiles > 0)) w *= 0.5;
       else if (kind === 'bomb' && p.bombs >= C.MAX_BOMBS) w *= 0.3;
@@ -700,6 +702,8 @@ export class GameScreen extends Screen {
         text = `REPAIR ${bonus}`;
       }
       p.health = Math.min(C.PLAYER_HEALTH, p.health + C.HEAL_AMOUNT);
+    } else if (kind === 'energy') {
+      p.energy = C.ENERGY_MAX;
     } else if (kind === 'pulse') {
       this.cancelShots(true);
       this.spawnRings(p.pos, 3);
@@ -812,7 +816,7 @@ export class GameScreen extends Screen {
       popup.left -= dt;
     }
     this.popups = this.popups.filter((pp) => pp.left > 0);
-    for (const box of [this.healthBox, this.statusBox]) box.update(dt, p.rect);
+    this.console.update(dt, p.rect);
   }
 
   // ---------------------------------------------------------------- draw ---
@@ -907,42 +911,50 @@ export class GameScreen extends Screen {
       g.strokeRect(C.WHITE, bar, 1);
     }
 
-    this.drawHealth(g);
-    this.drawStatus(g);
+    this.drawConsole(g);
     g.alpha = 1;
   }
 
-  private drawHealth(g: Painter): void {
-    const box = this.healthBox;
-    if (box.alpha < 1) return;
-    g.alpha = box.alpha / 255;
-    const x = box.rect.x + 40, y = box.rect.y + 5;
-    const hp = clamp(this.player.health / C.PLAYER_HEALTH, 0, 1);
-    g.text('HP', C.TEXT_TINY, hp <= 0.25 ? C.RED : C.GREY, box.rect.x + 2, y + 3, 'midleft');
-    g.fillRect([18, 18, 30], x - 1, y - 1, 78, 8);
-    // Match the five PWR slots and show partial damage within each slot.
-    for (let i = 0; i < 5; i++) {
-      const left = x + i * 16;
-      g.fillRect([60, 60, 75], left, y, 12, 6);
-      const width = Math.ceil(clamp(hp * 5 - i, 0, 1) * 12);
-      if (!width) continue;
-      g.fillRect(C.RED, left, y, width, 6);
-      g.fillRect([255, 157, 136], left, y, width, 1);
-      g.fillRect([156, 38, 53], left, y + 5, width, 1);
-    }
-  }
-
-  /** Bottom-left panel: weapon level, bombs and running power-up timers. */
-  private drawStatus(g: Painter): void {
-    const box = this.statusBox;
+  /** Bottom-left console: HP and energy meters, then weapon level, bombs and timers. */
+  private drawConsole(g: Painter): void {
+    const box = this.console;
     if (box.alpha < 1) return;
     g.alpha = box.alpha / 255;
     const p = this.player;
-    const bx = box.rect.x, by = box.rect.y;
-    g.text('PWR', C.TEXT_TINY, C.GREY, bx + 2, by + 10, 'midleft');
-    for (let i = 0; i < C.MAX_WEAPON_LEVEL; i++) {
-      g.fillRect(i < p.weapon ? C.ORANGE : [60, 60, 75], bx + 40 + i * 16, by + 5, 12, 10);
+    const top = box.rect.y;
+    const lowEnergy = p.energy < C.LOW_ENERGY && Math.floor(this.app.now / 300) % 2 === 0;
+    this.drawMeter(g, 'HP', top + 5, p.health / C.PLAYER_HEALTH, C.RED, [255, 157, 136], [156, 38, 53],
+      p.health <= C.PLAYER_HEALTH / 4 ? C.RED : C.GREY);
+    this.drawMeter(g, 'EN', top + 21, p.energy / C.ENERGY_MAX, C.BLUE, [150, 190, 255], [30, 60, 160],
+      lowEnergy ? C.RED : C.GREY);
+    this.drawStatus(g, top + 32);
+  }
+
+  /** A five-slot meter (HP, energy, power); each slot fills and empties gradually. */
+  private drawMeter(g: Painter, label: string, y: number, frac: number, fill: C.RGB, light: C.RGB, dark: C.RGB,
+    ink: C.RGB): void {
+    const x = this.console.rect.x + 40;
+    const level = clamp(frac, 0, 1);
+    g.text(label, C.TEXT_TINY, ink, this.console.rect.x + 2, y + 3, 'midleft');
+    g.fillRect([18, 18, 30], x - 1, y - 1, 78, 8);
+    for (let i = 0; i < 5; i++) {
+      const left = x + i * 16;
+      g.fillRect([60, 60, 75], left, y, 12, 6);
+      const width = Math.ceil(clamp(level * 5 - i, 0, 1) * 12);
+      if (!width) continue;
+      g.fillRect(fill, left, y, width, 6);
+      g.fillRect(light, left, y, width, 1);
+      g.fillRect(dark, left, y + 5, width, 1);
     }
+  }
+
+  /** Weapon level, bombs and running power-up timers, below the meters. */
+  private drawStatus(g: Painter, by: number): void {
+    const p = this.player;
+    const bx = this.console.rect.x;
+    // Same five-slot meter as HP and energy, one slot per weapon level.
+    this.drawMeter(g, 'PWR', by + 5, p.weapon / C.MAX_WEAPON_LEVEL, C.ORANGE, [255, 214, 140], [170, 85, 20],
+      p.weapon >= C.MAX_WEAPON_LEVEL ? C.HIGHLIGHT : C.GREY);
     g.text('BMB', C.TEXT_TINY, C.GREY, bx + 2, by + 30, 'midleft');
     for (let i = 0; i < C.MAX_BOMBS; i++) {
       g.image(i < p.bombs ? IMG.powerup_small.bomb : IMG.bomb_empty, bx + 40 + i * 20, by + 22);

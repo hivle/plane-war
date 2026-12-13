@@ -99,6 +99,7 @@ export type HitResult = 'shield' | 'hurt' | 'dead' | null;
 
 export class Player extends Entity {
   health = C.PLAYER_HEALTH;
+  energy = C.ENERGY_MAX;
   weapon = 1;
   // Seconds left on each timed power-up.
   rapid = 0;
@@ -124,7 +125,7 @@ export class Player extends Entity {
   }
   coreMask: Mask;
 
-  constructor(public bombs = 2, private invulnTime = 1.0) {
+  constructor(public bombs = 2, private invulnTime = 1.0, private regen = false) {
     super(IMG.player, C.WIDTH / 2, C.HEIGHT - 110);
     // A cosmetic upgrade or turn never changes the hitbox.
     this.coreMask = playerCore ??= coreMask(IMG.player);
@@ -142,8 +143,15 @@ export class Player extends Entity {
     const shift = held('ShiftLeft', 'ShiftRight') === 1;
     this.engineTime = (this.engineTime + dt) % 1;
 
-    this.boosting = shift && (dx !== 0 || dy !== 0);
+    this.boosting = shift && (dx !== 0 || dy !== 0) && this.energy > 0;
     let speed = C.PLAYER_SPEED * (this.boosting ? C.BOOST_MULT : 1);
+    if (this.boosting) {
+      this.energy = Math.max(0, this.energy - C.ENERGY_DRAIN * dt);
+    } else if (!shift && this.regen) {
+      // Easy only: recharge once Shift is released. Recharging while it was held let
+      // an empty bar alternate boost/recharge frames for a free ~1.25x boost.
+      this.energy = Math.min(C.ENERGY_MAX, this.energy + C.ENERGY_REGEN * dt);
+    }
     if (dx && dy) speed *= 0.7071;    // diagonal moves aren't faster than straight ones
 
     // Level out on the exact frame we hit the edge, including a held key.
@@ -877,6 +885,7 @@ export const POWERUPS: Record<PowerKind, { color: C.RGB; name: string; desc: str
   pulse: { color: [85, 190, 255], name: 'PULSE', desc: 'SHOTS DROP LOOT', weight: 5 },
   salvo: { color: [255, 155, 85], name: 'SALVO', desc: 'SIX HOMING MISSILES', weight: 6 },
   bank: { color: [255, 200, 90], name: 'BANK', desc: 'GRAB COINS AND RINGS', weight: 5 },
+  energy: { color: C.BLUE, name: 'ENERGY', desc: 'REFILLS BOOST ENERGY', weight: 10 },
   bomb: { color: [235, 235, 245], name: 'BOMB', desc: 'X TO DETONATE', weight: 10 },
 };
 

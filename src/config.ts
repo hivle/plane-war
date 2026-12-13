@@ -36,6 +36,10 @@ export const TEXT_TITLE = 40;
 export const PLAYER_WIDTH = 50;
 export const PLAYER_SPEED = 400;      // px/s
 export const BOOST_MULT = 1.5;        // Shift speed multiplier (600 px/s)
+export const ENERGY_MAX = 100;
+export const ENERGY_DRAIN = 30;       // per second while boosting
+export const ENERGY_REGEN = 10;       // per second while Shift is released (Easy only)
+export const LOW_ENERGY = 30;         // the energy label flashes red below this
 export const PLAYER_HEALTH = 100;
 export const CONTACT_DAMAGE = 20;     // flying into an enemy
 export const CORE_HITBOX = 0.6;       // enemy shots only hit the middle 60% of the plane
@@ -89,6 +93,7 @@ export const EXPECTED_LEVEL: Record<number, number> = {
 export const COINS_PER_BONUS = 50;
 export const RING_POINTS = 10;        // per ring (triple for coins), times the multiplier
 export const RING_MULT_STEP = 0.1;   // multiplier gained per ring
+export const RING_ENERGY = 3;         // boost energy per ring or coin (the only refill besides ENERGY pick-ups, except on Easy)
 export const MAX_MULTIPLIER = 5.0;
 export const MULT_HOLD = 3.0;         // seconds without a ring before the multiplier starts to fall
 export const MULT_DECAY = 0.25;       // per second, down to x1.0
@@ -159,13 +164,15 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface Mods {
   hp: number; shot_speed: number; damage: number; drops: number; score: number;
   bombs: number; invuln: number; harsh: boolean;
+  regen: boolean;     // boost energy refills by itself while Shift is up
 }
 export const DIFFICULTIES: Record<Difficulty, Mods> = {
   // enemy hp, enemy shot speed, damage taken, drop chance, score multiplier,
-  // starting bombs, invulnerability after a hit (s), multiplier reset (not halved) when hit
-  easy: { hp: 0.75, shot_speed: 0.8, damage: 0.6, drops: 1.33, score: 0.75, bombs: 3, invuln: 1.5, harsh: false },
-  normal: { hp: 1.0, shot_speed: 1.0, damage: 1.0, drops: 1.0, score: 1.0, bombs: 2, invuln: 1.0, harsh: false },
-  hard: { hp: 1.3, shot_speed: 1.2, damage: 1.35, drops: 0.67, score: 1.5, bombs: 1, invuln: 0.8, harsh: true },
+  // starting bombs, invulnerability after a hit (s), multiplier reset (not halved) when hit,
+  // energy refilling by itself
+  easy: { hp: 0.75, shot_speed: 0.8, damage: 0.6, drops: 1.33, score: 0.75, bombs: 3, invuln: 1.5, harsh: false, regen: true },
+  normal: { hp: 1.0, shot_speed: 1.0, damage: 1.0, drops: 1.0, score: 1.0, bombs: 2, invuln: 1.0, harsh: false, regen: false },
+  hard: { hp: 1.3, shot_speed: 1.2, damage: 1.35, drops: 0.67, score: 1.5, bombs: 1, invuln: 0.8, harsh: true, regen: false },
 };
 export const DIFFICULTY_NAMES = Object.keys(DIFFICULTIES) as Difficulty[];
 

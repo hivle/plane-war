@@ -31,7 +31,7 @@ no server beyond something that hosts files.
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` or arrow keys | Fly |
-| `Shift` | Boost while moving |
+| `Shift` | Boost while moving (uses energy) |
 | `X` or `B` | Drop a bomb: a shockwave that erases enemy shots and hits every enemy on screen |
 | `P` or `Esc` | Pause |
 | Menus | Arrow keys or `W`/`S` to move, `Enter`/`Space` to choose, `Left`/`Right` to change a setting, `Esc` to go back. The mouse works too (hover and left-click; scroll over a slider). |
@@ -57,8 +57,9 @@ version cannot transfer into this version.
 
 Dreadnought, Carrier and Warlord fly regular patrols alongside Dart, Kite and
 Swift. POWER changes the plane's appearance and firing pattern. The original
-collision mask stays fixed during turns. Shift boosts without an energy limit.
-Green rings add 0.1 to the multiplier. Every third pickup is a gold coin
+collision mask stays fixed during turns. Boosting drains the energy meter in
+the bottom-left console. Every ring or coin tops it up a little and an ENERGY
+pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.1 to the multiplier. Every third pickup is a gold coin
 worth triple the base points. Every 50 coins grant Repair at 70 health or
 less, or Rapid otherwise. Boss bays release drones or darts. Pulse clears
 shots and drops up to four pickups. Bank adds half a multiplier level and
@@ -89,7 +90,7 @@ the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-See [credits](resources/CREDITS.md) for the original assets. Local development and offline builds can use an optional personal theme when both stage1.ogg and Street Fighter - Guile Stage.mp3 are present in resources/sound/. Public builds always use the menu and Stage 2 tracks.
+See [credits](resources/CREDITS.md) for the original assets. Stage 1's own music, `resources/sound/stage1.ogg` (with an `.mp3` copy for older Safari), also plays as the title theme; until it is added, the menu and Stage 1 use the menu and Stage 2 tracks.
 
 ## Project layout
 
