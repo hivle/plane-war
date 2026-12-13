@@ -940,22 +940,25 @@ export class GameScreen extends Screen {
     const lowEnergy = p.energy < C.LOW_ENERGY && Math.floor(this.app.now / 300) % 2 === 0;
     this.drawMeter(g, 'HP', top + 5, p.health / C.PLAYER_HEALTH, C.RED, [255, 157, 136], [156, 38, 53],
       p.health <= C.PLAYER_HEALTH / 4 ? C.RED : C.GREY);
+    // Energy drains smoothly, so its meter is one unbroken bar.
     this.drawMeter(g, 'EN', top + 21, p.energy / C.ENERGY_MAX, C.BLUE, [150, 190, 255], [30, 60, 160],
-      lowEnergy ? C.RED : C.GREY);
+      lowEnergy ? C.RED : C.GREY, 1);
     this.drawStatus(g, top + 32);
   }
 
-  /** A five-slot meter (HP, energy, power); each slot fills and empties gradually. */
+  /** A meter (HP, energy, power) split into slots with 4px gaps; each slot fills and
+   *  empties gradually. With one slot it is a single unbroken bar. */
   private drawMeter(g: Painter, label: string, y: number, frac: number, fill: C.RGB, light: C.RGB, dark: C.RGB,
-    ink: C.RGB): void {
+    ink: C.RGB, slots = 5): void {
     const x = this.console.rect.x + 40;
     const level = clamp(frac, 0, 1);
+    const slotW = (76 - 4 * (slots - 1)) / slots;      // 12 px for five slots, 76 px for one
     g.text(label, C.TEXT_TINY, ink, this.console.rect.x + 2, y + 3, 'midleft');
     g.fillRect([18, 18, 30], x - 1, y - 1, 78, 8);
-    for (let i = 0; i < 5; i++) {
-      const left = x + i * 16;
-      g.fillRect([60, 60, 75], left, y, 12, 6);
-      const width = Math.ceil(clamp(level * 5 - i, 0, 1) * 12);
+    for (let i = 0; i < slots; i++) {
+      const left = x + i * (slotW + 4);
+      g.fillRect([60, 60, 75], left, y, slotW, 6);
+      const width = Math.ceil(clamp(level * slots - i, 0, 1) * slotW);
       if (!width) continue;
       g.fillRect(fill, left, y, width, 6);
       g.fillRect(light, left, y, width, 1);
@@ -967,7 +970,7 @@ export class GameScreen extends Screen {
   private drawStatus(g: Painter, by: number): void {
     const p = this.player;
     const bx = this.console.rect.x;
-    // Same five-slot meter as HP and energy, one slot per weapon level.
+    // Same five-slot meter as HP, one slot per weapon level.
     this.drawMeter(g, 'PWR', by + 5, p.weapon / C.MAX_WEAPON_LEVEL, C.ORANGE, [255, 214, 140], [170, 85, 20],
       p.weapon >= C.MAX_WEAPON_LEVEL ? C.HIGHLIGHT : C.GREY);
     g.text('BMB', C.TEXT_TINY, C.GREY, bx + 2, by + 30, 'midleft');
