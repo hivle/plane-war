@@ -294,10 +294,11 @@ class HighScores extends MenuScreen {
 
 const PAGES = ['CONTROLS', 'POWER-UPS', 'ENEMIES', 'PATROLS', 'BOSSES'];
 
+const helpIcons = new Map<string, Tex>();     // scaled enemy and boss pictures, made once
+
 /** Pages: controls, power-ups, enemies and bosses. Left/Right turns pages. */
 export class HowToPlay extends MenuScreen {
   private page = 0;
-  private icons = new Map<string, Tex>();     // scaled enemy pictures, made once
 
   constructor(app: App, overlay = false) {
     super(app, [], { overlay });
@@ -413,8 +414,8 @@ export class HowToPlay extends MenuScreen {
 
   /** Scaled picture for a help page, made once. */
   private icon(name: string, image: Tex, w: number, h: number): Tex {
-    let icon = this.icons.get(name);
-    if (!icon) this.icons.set(name, icon = fitBox(image, w, h));
+    let icon = helpIcons.get(name);
+    if (!icon) helpIcons.set(name, icon = fitBox(image, w, h));
     return icon;
   }
 }
