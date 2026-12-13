@@ -32,8 +32,11 @@ only fill in things that had no art before; none of them replace an original.
 | `sprites/boss2.png` | 130 wide | Stage 2 boss, **Carrier** |
 | `sprites/boss3.png` | 130 wide | Stage 3 boss, **Warlord** |
 | `background.jpg` | 450 x 700 | Stage 1 map, Desert Canyon |
-| `backgrounds/stage2.png` | 450 wide, 700+ tall | Stage 2 map, Coastline |
-| `backgrounds/stage3.png` | 450 wide, 700+ tall | Stage 3 map, Night Front |
+| `backgrounds/reef.webp` | 450 x 700 | Stage 2 map, Coastline |
+| `backgrounds/harbor.webp` | 450 x 700 | Stage 3 map, Night Front |
+| `backgrounds/ice.webp` | 450 x 700 | Stage 4 map, Frost Pass |
+| `backgrounds/lava.webp` | 450 x 700 | Stage 5 map, Ash Ridge |
+| `backgrounds/jungle.webp` | 450 x 700 | Stage 6 map, Lost Valley |
 | `menupicture.jpg` | 450 x 700 | Menu background |
 | `Fonts/ka1.ttf` | | Pixel font (crisp at sizes 10, 16, 20, 30 and 40 only) |
 
@@ -47,7 +50,6 @@ pick-ups should avoid those colours.
 | File | Plays during |
 | --- | --- |
 | `stage1.ogg` | Stage 1 theme: the menus and Desert Canyon |
-| `menu.ogg` | Original menu track, retained as an alternate |
 | `stage2.ogg` | Stage 2 |
 | `stage3.ogg` | Stage 3 |
 | `boss.ogg` | Boss fights |

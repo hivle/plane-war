@@ -50,9 +50,9 @@ const MUSIC_FILES: Record<C.MusicTrack, string> = {
   menu: 'stage1',
   stage2: 'stage2', stage3: 'stage3', boss: 'boss',
 };
-// Match the menu at -16.7 integrated LUFS before the player's music slider.
+// Bring every track to about -16.7 integrated LUFS before the player's music slider.
 // Full-track EBU R128 measurements include the Ogg and fallback MP3 versions.
-const MUSIC_GAIN: Record<string, number> = { menu: 0.38, stage1: 0.731, stage2: 0.332, stage3: 0.325, boss: 0.546 };
+const MUSIC_GAIN: Record<string, number> = { stage1: 0.731, stage2: 0.332, stage3: 0.325, boss: 0.546 };
 
 /** Queue every file for loading (called from the loading screen). Each sound is offered
  *  as .ogg and .mp3; the browser takes the first kind it can play. */

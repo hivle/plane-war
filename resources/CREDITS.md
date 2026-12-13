@@ -20,9 +20,6 @@ copy) were already in the project and are not covered by this file.
 | `sprites/shield.png` | <https://kenney.nl/assets/space-shooter-redux> | Kenney | CC0 | Effects/shield3 joined with a rotated copy into a closed bubble, tinted cyan, 72x76 |
 | `sprites/boss2.png` | <https://opengameart.org/content/top-down-planes-sprites-pack> | Unlucky Studio (Sujit Yadav) | CC0 | B-17 Type-2, rotated nose-down, 130 px wide |
 | `sprites/boss3.png` | <https://opengameart.org/content/boss-aircraft> | chabull | CC0 | double_trouble_3.png, grey backdrop keyed out, rotated nose-down, 130 px wide |
-| `backgrounds/stage2.png` | <https://kenney.nl/assets/pixel-shmup> | Kenney | CC0 | composed from Pixel Shmup terrain tiles (3x, nearest), water recoloured |
-| `backgrounds/stage3.png` | <https://kenney.nl/assets/pixel-shmup> | Kenney | CC0 | composed from Pixel Shmup terrain tiles (3x, nearest), forest palette |
-| `sound/menu.ogg` | <https://opengameart.org/content/5-chiptunes-action> | Juhani Junkala | CC0 | Title Screen (WAV -> OGG) |
 | `sound/stage2.ogg` | <https://opengameart.org/content/5-chiptunes-action> | Juhani Junkala | CC0 | Level 1 (WAV -> OGG) |
 | `sound/stage3.ogg` | <https://opengameart.org/content/5-chiptunes-action> | Juhani Junkala | CC0 | Level 2 (WAV -> OGG) |
 | `sound/boss.ogg` | <https://opengameart.org/content/4-chiptunes-adventure> | Juhani Junkala | CC0 | 3. Boss Fight (re-encoded) |
