@@ -1,8 +1,6 @@
 # Builds the web version (TypeScript + Phaser, see src/) and publishes it
-# to GitHub Pages: https://<owner>.github.io/<repo>/
-#
-# One-time setup: repo Settings -> Pages -> Build and deployment -> Source:
-# "GitHub Actions". On pull requests it only builds, as a check.
+# to the cloudflare branch, which Cloudflare serves. On pull requests it only
+# builds, as a check.
 name: Web version
 
 on:
@@ -14,8 +12,6 @@ on:
 
 permissions:
   contents: write    # (to publish the built game to the cloudflare branch, below)
-  pages: write
-  id-token: write
 
 concurrency:
   group: web-${{ github.ref }}
@@ -63,18 +59,3 @@ jobs:
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Built from ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" cloudflare
           rm -rf .git wrangler.jsonc .assetsignore
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
