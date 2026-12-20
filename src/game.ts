@@ -11,6 +11,7 @@ import {
 import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round } from './gfx';
 import type { Painter } from './painter';
 import { GameOver, PauseMenu } from './screens';
+import * as site from './site';
 import type { GameEvent } from './ui';
 
 const SCREEN = new Rect(0, 0, C.WIDTH, C.HEIGHT);
@@ -81,6 +82,7 @@ export class GameScreen extends Screen {
   boss: Boss | null = null;
   private bossGhost = 0;                    // boss bar's lagging "damage" segment
   private deadTimer: number | null = null;  // counts down after the player explodes
+  private milestone = 0;                    // score / site.MILESTONE, last told to the site
 
   private console: HudBox;                  // bottom-left HP, energy, power and bombs
 
@@ -169,13 +171,16 @@ export class GameScreen extends Screen {
       this.banner = { title: `STAGE ${this.stage + 1}`, sub: stage.name + loop, color: C.HIGHLIGHT, left: 3.0 };
       this.app.playMusic(stage.music);
       assets.play('wave');
+      if (this.timeAlive > 0) site.progress(this, `Reached stage ${this.stage + 1}, ${stage.name}${loop.toLowerCase()}`);
     } else if (this.bossWave) {
       this.banner = { title: 'WARNING', sub: C.BOSSES[stage.boss].name + ' APPROACHING', color: C.RED, left: 3.0 };
       assets.play('boss_warning');
       this.app.playMusic('boss');
+      if (this.timeAlive > 0) site.progress(this, `The boss ${C.BOSSES[stage.boss].name} is coming (${C.BOSSES[stage.boss].about.toLowerCase()})`);
     } else {
       this.banner = { title: `WAVE ${this.wave}`, sub: 'GET READY', color: C.WHITE, left: 2.0 };
       assets.play('wave');
+      if (this.timeAlive > 0) site.progress(this, `Wave ${this.wave} begins`);
     }
   }
 
@@ -519,6 +524,8 @@ export class GameScreen extends Screen {
       this.addShake(18);
       this.effects.push(new Effect(IMG.blast_l, p.pos.x, p.pos.y, 0.05));
       this.effects.push(new Effect(IMG.explosion, p.pos.x, p.pos.y, 0.04, 0.2));
+    } else {
+      site.progress(this, `Took a hit: health ${p.health} of ${C.PLAYER_HEALTH}`, true);
     }
     return result;
   }
@@ -583,6 +590,7 @@ export class GameScreen extends Screen {
     this.spawnRings(pos, Math.min(5, Math.ceil(enemy.rings / 2)));
 
     if (enemy.size === 'boss') {
+      site.progress(this, `Destroyed the boss ${C.BOSSES[C.STAGES[this.stage].boss].name}`);
       this.drop('heal', pos.plus(-40, 0));
       this.drop(this.choosePowerup(), pos.plus(40, 0));
     } else if (this.kills === C.TUTORIAL_KILL) {
@@ -608,6 +616,7 @@ export class GameScreen extends Screen {
     this.drop(behind ? 'power' : this.choosePowerup(), boss.pos.plus(0, boss.rect.h / 2));
     this.banner = { title: `PHASE ${boss.phase}`, sub: `THE ${boss.name} FIGHTS HARDER`, color: C.ORANGE, left: 1.6 };
     assets.play('phase');
+    site.progress(this, `The boss ${boss.name} enters phase ${boss.phase}`);
   }
 
   // ------------------------------------------------------- rings & drops ---
@@ -781,6 +790,7 @@ export class GameScreen extends Screen {
       this.deadTimer! -= dt;
       if (this.deadTimer! <= 0) {
         this.deadTimer = 0;
+        site.over(this);
         this.app.push(new GameOver(this.app, this));
         return;
       }
@@ -832,6 +842,10 @@ export class GameScreen extends Screen {
     }
     this.popups = this.popups.filter((pp) => pp.left > 0);
     this.console.update(dt, p.rect);
+    if (Math.floor(this.score / site.MILESTONE) > this.milestone && playing) {
+      this.milestone = Math.floor(this.score / site.MILESTONE);
+      site.progress(this, `Passed ${this.milestone * site.MILESTONE} points`, true);
+    }
   }
 
   // ---------------------------------------------------------------- draw ---
