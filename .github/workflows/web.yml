@@ -1,8 +1,6 @@
 # Builds the web version (TypeScript + Phaser, see src/) and publishes it
-# to GitHub Pages: https://<owner>.github.io/<repo>/
-#
-# One-time setup: repo Settings -> Pages -> Build and deployment -> Source:
-# "GitHub Actions". On pull requests it only builds, as a check.
+# to the cloudflare branch, which Cloudflare serves. On pull requests it only
+# builds, as a check.
 name: Web version
 
 on:
@@ -13,9 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write    # (to publish the built game to the cloudflare branch, below)
 
 concurrency:
   group: web-${{ github.ref }}
@@ -49,17 +45,17 @@ jobs:
         run: |
           echo '<!DOCTYPE html><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=/404.html"><a href="/">Back to the games</a>' > dist/404.html
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # Cloudflare serves the game from the cloudflare branch: the files just
+      # built, with the settings it needs (wrangler.jsonc: serve them as they
+      # are, a missing page getting 404.html). Replaced on every build.
+      - name: Publish the built game to the cloudflare branch
+        if: github.event_name == 'push'
+        run: |
+          cd dist
+          printf '%s\n' '{' '  "name": "plane-war",' '  "compatibility_date": "2026-12-01",' '  "assets": { "directory": "./", "not_found_handling": "404-page" }' '}' > wrangler.jsonc
+          printf '%s\n' .git .assetsignore wrangler.jsonc > .assetsignore
+          git init -q -b cloudflare
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Built from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" cloudflare
+          rm -rf .git wrangler.jsonc .assetsignore

@@ -8,6 +8,7 @@ import { GameScreen } from './game';
 import { Rect, fitBox, rand, type Tex } from './gfx';
 import type { Painter } from './painter';
 import * as save from './save';
+import * as site from './site';
 import { BACK, Button, CONFIRM, Choice, type GameEvent, Menu, NAV_LEFT, NAV_RIGHT, Slider, Toggle, safe } from './ui';
 
 const CX = C.WIDTH / 2;
@@ -150,7 +151,9 @@ class DifficultyMenu extends MenuScreen {
 }
 
 export function startGame(app: App, difficulty: C.Difficulty, stage: number): void {
-  app.reset(new GameScreen(app, difficulty, stage));
+  const game = new GameScreen(app, difficulty, stage);
+  app.reset(game);
+  site.start(game);
 }
 
 /** Pick a starting stage. Beating a stage's boss unlocks the next one. */
@@ -481,11 +484,17 @@ export class PauseMenu extends MenuScreen {
 
   restart(): void {
     const g = this.game;
-    this.app.push(new Confirm(this.app, 'RESTART THIS RUN?', () => startGame(this.app, g.difficulty, g.startStage)));
+    this.app.push(new Confirm(this.app, 'RESTART THIS RUN?', () => {
+      site.over(g, true);
+      startGame(this.app, g.difficulty, g.startStage);
+    }));
   }
 
   toMenu(): void {
-    this.app.push(new Confirm(this.app, 'ABANDON THIS RUN?', () => this.app.reset(new MainMenu(this.app))));
+    this.app.push(new Confirm(this.app, 'ABANDON THIS RUN?', () => {
+      site.over(this.game, true);
+      this.app.reset(new MainMenu(this.app));
+    }));
   }
 
   draw(p: Painter): void {
