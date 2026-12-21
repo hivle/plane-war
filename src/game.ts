@@ -104,7 +104,9 @@ export class GameScreen extends Screen {
 
   // ---------------------------------------------------------- screen hooks ---
   enter(): void {
-    this.app.playMusic(this.boss ? 'boss' : C.STAGES[this.stage].music);
+    // A run carried over during the boss warning has no boss yet, only its place in the plan.
+    const bossTime = this.boss || this.plan.some(([, kind]) => kind === 'boss');
+    this.app.playMusic(bossTime ? 'boss' : C.STAGES[this.stage].music);
   }
 
   focusLost(): void {
@@ -170,12 +172,14 @@ export class GameScreen extends Screen {
       const loop = this.loop ? ` - LOOP ${this.loop + 1}` : '';
       this.banner = { title: `STAGE ${this.stage + 1}`, sub: stage.name + loop, color: C.HIGHLIGHT, left: 3.0 };
       this.app.playMusic(stage.music);
+      assets.preloadMusic('boss');
       assets.play('wave');
       if (this.timeAlive > 0) site.progress(this, `Reached stage ${this.stage + 1}, ${stage.name}${loop.toLowerCase()}`);
     } else if (this.bossWave) {
       this.banner = { title: 'WARNING', sub: C.BOSSES[stage.boss].name + ' APPROACHING', color: C.RED, left: 3.0 };
       assets.play('boss_warning');
       this.app.playMusic('boss');
+      assets.preloadMusic(C.STAGES[(this.stage + 1) % C.STAGES.length].music);
       if (this.timeAlive > 0) site.progress(this, `The boss ${C.BOSSES[stage.boss].name} is coming (${C.BOSSES[stage.boss].about.toLowerCase()})`);
     } else {
       this.banner = { title: `WAVE ${this.wave}`, sub: 'GET READY', color: C.WHITE, left: 2.0 };

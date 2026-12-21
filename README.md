@@ -5,7 +5,7 @@ Grade 10 CS project in Python and has grown into a full arcade game: six
 stages, waves of enemies, three-phase bosses, power-ups, score combos, high
 scores and a complete menu system.
 
-**Play it: https://hivle.github.io/plane-war/** (no download, nothing to install)
+**Play it: https://henrywu.app/plane-war/** (no download, nothing to install)
 
 It is written in TypeScript, using [Phaser](https://phaser.io/) for drawing,
 sound and input and [Vite](https://vite.dev/) to build.

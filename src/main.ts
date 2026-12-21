@@ -51,10 +51,10 @@ class Game extends Phaser.Scene {
     assets.buildPictures(this);
     this.app = new App(this);
     assets.initSounds(this, this.app.settings.sfx_volume);
+    assets.startMusicLoading(this);
     this.painter = new Painter(this);
     this.listen();
     if (!live.resume(this.app)) this.app.push(new MainMenu(this.app));    // carry on a run from another tab, if asked
-    assets.loadRestOfMusic(this);
     // Handy when testing from the browser console.
     const hooks = window as unknown as Record<string, unknown>;
     hooks.planeWar = this.app;
@@ -64,6 +64,7 @@ class Game extends Phaser.Scene {
   private listen(): void {
     const app = this.app;
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Meta') app.keys.clear();      // macOS never reports keys released while Cmd is down
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       app.keys.add(e.code);

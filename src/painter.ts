@@ -3,7 +3,7 @@
  *  reusing them from frame to frame. Things drawn later appear on top. */
 import Phaser from 'phaser';
 import { PANEL, WHITE, WIDTH, HEIGHT, type RGB } from './config';
-import { Rect, css, hex, type Tex } from './gfx';
+import { Rect, css, hex, textureKey, type Tex } from './gfx';
 
 export type Anchor = 'center' | 'midleft' | 'midright' | 'topleft' | 'topright' | 'midbottom';
 
@@ -52,10 +52,10 @@ export class Painter {
   image(t: Tex, x: number, y: number): void {
     let img = this.images[this.imagesUsed];
     if (!img) {
-      img = this.scene.add.image(0, 0, t.key).setOrigin(0, 0);
+      img = this.scene.add.image(0, 0, textureKey(t)).setOrigin(0, 0);
       this.images.push(img);
     } else if (img.texture.key !== t.key) {
-      img.setTexture(t.key);
+      img.setTexture(textureKey(t));
     }
     this.imagesUsed++;
     this.layer = null;

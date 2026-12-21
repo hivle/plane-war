@@ -68,16 +68,31 @@ function queueMusic(scene: Phaser.Scene, file: string): void {
   scene.load.audio(`music_${file}`, [url(`sound/${file}.ogg`), url(`sound/${file}.mp3`)]);
 }
 
-/** Fetch the music in the background, so the title screen appears at once; each
- *  track starts as soon as it has arrived if it is the one that should be playing. */
-export function loadRestOfMusic(scene: Phaser.Scene): void {
-  for (const file of new Set(Object.values(MUSIC_FILES))) {
-    if (!scene.cache.audio.exists(`music_${file}`)) queueMusic(scene, file);
-  }
+let musicScene: Phaser.Scene | null = null;
+const requested = new Set<string>();     // music files loaded or on their way
+
+/** Music arrives in the background, so the title screen appears at once. A track is
+ *  fetched when it is wanted or about to be (see preloadMusic): unpacked, each one
+ *  takes 25-45 MB of memory. It starts on arrival if it should be playing. */
+export function startMusicLoading(scene: Phaser.Scene): void {
+  musicScene = scene;
   scene.load.on('filecomplete', (key: string) => {
     if (key === `music_${wantedFile}` && wantedFile !== currentFile) startMusic(wantedFile);
   });
-  scene.load.start();
+  scene.load.on('loaderror', (file: { key: string }) => requested.delete(file.key.replace('music_', '')));
+  fetchMusic(wantedFile);
+}
+
+function fetchMusic(file: string): void {
+  if (!musicScene || !file || requested.has(file)) return;
+  requested.add(file);
+  queueMusic(musicScene, file);
+  musicScene.load.start();
+}
+
+/** Get a track ready that will be needed soon. */
+export function preloadMusic(track: C.MusicTrack): void {
+  fetchMusic(MUSIC_FILES[track]);
 }
 
 /** The game font, loaded so text can use it before the first screen is drawn. */
@@ -241,6 +256,8 @@ export function buildPictures(scene: Phaser.Scene): void {
   ctx.arc(9, 9, 7, 0, Math.PI * 2);
   ctx.stroke();
   IMG.bomb_empty = tex(canvas);
+  // Everything has been copied out of the loaded files: let them go.
+  for (const key of Object.keys(PICTURES)) scene.textures.remove(`file_${key}`);
 }
 
 /** Distinct "author - licence" entries from resources/CREDITS.md (a markdown table with
@@ -346,6 +363,7 @@ export function playMusic(track: C.MusicTrack, volume: number, enabled: boolean)
   musicVolume = volume;
   musicOn = enabled;
   wantedFile = MUSIC_FILES[track];
+  fetchMusic(wantedFile);
   if (wantedFile !== currentFile && cache?.exists(`music_${wantedFile}`)) startMusic(wantedFile);
   setMusic(volume, enabled);
 }

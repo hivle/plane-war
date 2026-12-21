@@ -23,6 +23,7 @@ import {
 import { GameScreen } from './game';
 import { Vec, headingImage } from './gfx';
 import { GameOver } from './screens';
+import { MILESTONE } from './site';
 
 const LIVE_KEY = 'plane-war-live';
 const RESUME_KEY = 'resume:';       // + the page's path; the site stores Date.now() there
@@ -179,6 +180,7 @@ function loadRun(app: App, run: Data): GameScreen {
     }
     g[name] = value;
   }
+  g.milestone = Math.floor((g.score as number) / MILESTONE);     // already announced before the move
   const map = g.bgIndex as number;
   if (!Number.isInteger(map) || map < 0 || map >= IMG.backgrounds.length) throw new Error('bad map');
   // Keep the scroll position inside the map, whatever was saved.
@@ -207,17 +209,19 @@ function loadRun(app: App, run: Data): GameScreen {
 // ---------------------------------------------------------- browser storage ---
 
 let timer = 0;
-let lastScreen: string | null = null;
+let lastState = '';
 
-/** Called every frame: writes a snapshot about once a second, and at once when the
- *  screen changes (so a pause is saved the moment it happens). */
+/** Called every frame: writes a snapshot about once a second during play, and once when
+ *  the screen changes (so a pause is saved the moment it happens). Nothing changes on
+ *  the other screens, and rewriting there could replace a run played in another window. */
 export function autosave(app: App, dt: number): void {
   try {
     timer -= dt;
     const { screen, game } = screenNow(app);
-    if (timer > 0 && screen === lastScreen) return;
+    const state = `${screen} ${game !== null}`;
+    if (state === lastState && (screen !== 'playing' || timer > 0)) return;
     timer = SAVE_EVERY;
-    lastScreen = screen;
+    lastState = state;
     const snap: Data = { v: VERSION, screen };
     if (game) snap.run = dumpRun(game);
     localStorage.setItem(LIVE_KEY, JSON.stringify(snap));

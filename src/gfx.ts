@@ -96,6 +96,7 @@ export interface Tex {
   w: number;
   h: number;
   canvas: HTMLCanvasElement;
+  onGpu?: boolean;                // handed to Phaser yet? (see textureKey)
   masks?: Map<number, Mask>;      // by opacity threshold
   flash?: Tex;                    // hit-flash copy, made the first time it is needed
   bossFlash?: Tex;
@@ -119,11 +120,19 @@ export function blank(w: number, h: number): { canvas: HTMLCanvasElement; ctx: C
   return { canvas, ctx };
 }
 
-/** Register a finished canvas as a picture sprites can use. */
+/** Wrap a finished canvas as a picture. */
 export function tex(canvas: HTMLCanvasElement): Tex {
-  const key = `t${serial++}`;
-  manager!.addCanvas(key, canvas);
-  return { key, w: canvas.width, h: canvas.height, canvas };
+  return { key: `t${serial++}`, w: canvas.width, h: canvas.height, canvas };
+}
+
+/** The picture's name inside Phaser. It is handed over the first time it is drawn, so
+ *  the steps on the way to a finished picture never take up graphics memory. */
+export function textureKey(t: Tex): string {
+  if (!t.onGpu) {
+    manager!.addCanvas(t.key, t.canvas);
+    t.onGpu = true;
+  }
+  return t.key;
 }
 
 type Source = HTMLImageElement | HTMLCanvasElement;
