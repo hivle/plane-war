@@ -5,7 +5,7 @@ import test, { after, beforeEach } from 'node:test';
 import { close, fakeApp, fly, jumpTo, load, seed } from './harness.mjs';
 
 const C = await load('config');
-const { MUSIC_FILES } = await load('assets');
+const { MUSIC_FILES, POWER_KINDS } = await load('assets');
 const live = await load('live');
 const save = await load('save');
 const { GameScreen } = await load('game');
@@ -42,10 +42,9 @@ const resource = (path) => new URL(`../resources/${path}`, import.meta.url);
 
 // ------------------------------------------------------------------- config ---
 
-test('every stage has a real boss, real patrols, a map and music', () => {
+test('every stage has a real boss, a map and music', () => {
   for (const stage of C.STAGES) {
     assert.ok(stage.boss in C.BOSSES, stage.boss);
-    for (const patrol of stage.patrol) assert.ok(patrol in C.PATROLS, patrol);
     assert.ok(existsSync(resource(stage.background)), stage.background);
     for (const type of ['ogg', 'mp3']) {
       assert.ok(existsSync(resource(`sound/${MUSIC_FILES[stage.music]}.${type}`)), `${stage.music} as .${type}`);
@@ -70,6 +69,12 @@ test('the expected weapon level never falls and is always a real one', () => {
   for (const level of levels) assert.ok(level in C.WEAPON_PATTERNS);
 });
 
+test('the gun is expected to grow over three stages, not in the first', () => {
+  const firstWaveOf = (stage) => C.expectedLevel(stage * C.BOSS_EVERY + 1);
+  assert.deepEqual(C.STAGES.map((_, i) => firstWaveOf(i)), [1, 3, 4, 5, 5, 5, 5]);
+  for (let wave = 2; wave <= 40; wave++) assert.ok(C.expectedLevel(wave) - C.expectedLevel(wave - 1) <= 1, `wave ${wave}`);
+});
+
 test("Leviathan's health is the sum of its parts on every difficulty", () => {
   for (const { hp } of Object.values(C.DIFFICULTIES)) {
     const guns = C.LEVIATHAN.sections.flatMap((section) => section.guns);
@@ -88,6 +93,41 @@ test('waves 1 to 70 are in order, and a boss comes on every fifth only', () => {
   }
 });
 
+test('the wave table is complete and shows each patrol only where it can be seen', () => {
+  const lost = { 'DESERT CANYON': ['dart', 'darts'], 'FROST PASS': ['swift'], 'LOST VALLEY': ['kite'], 'ASH RIDGE': ['carrier'] };
+  const used = new Set();
+  assert.equal(C.WAVES.length, C.STAGES.length);
+  C.WAVES.forEach((waves, stage) => {
+    const { name } = C.STAGES[stage];
+    assert.equal(waves.length, C.BOSS_EVERY - 1, name);
+    waves.forEach(({ len, units }, i) => {
+      const plan = buildWave(stage * C.BOSS_EVERY + i + 1);
+      for (const [unit, count] of Object.entries(units)) {
+        used.add(unit);
+        assert.ok(Number.isInteger(count) && count > 0, `${unit} in ${name}`);
+        assert.ok(!lost[name]?.includes(unit), `${unit} is hard to see in ${name}`);
+      }
+      const darts = (units.dart ?? 0) + (units.darts ?? 0) * C.DART_BURST.count;
+      assert.equal(plan.filter(([, kind]) => kind === 'dart').length, darts);
+      // Something new keeps coming: no hole of more than four seconds, from start to end.
+      const times = [0, ...plan.map(([when]) => when), len];
+      times.forEach((when, k) => assert.ok(!k || when - times[k - 1] < 4, `a hole at ${when} s of ${name} ${i + 1}`));
+    });
+  });
+  for (const patrol of Object.keys(C.PATROLS)) assert.ok(used.has(patrol), `${patrol} never comes`);
+});
+
+test('every wall has a gap the plane fits through', () => {
+  const game = newGame();
+  for (let n = 0; n < 30; n++) {
+    game.enemies = [];
+    game.spawn('wall');
+    const edges = [0, ...game.enemies.flatMap(({ rect }) => [rect.left, rect.right]), C.WIDTH];
+    const gaps = edges.flatMap((edge, i) => (i % 2 ? [edge - edges[i - 1]] : []));
+    assert.ok(Math.max(...gaps) >= C.PLAYER_WIDTH * 2.4, `only ${Math.max(...gaps)} px`);
+  }
+});
+
 test('every kind of enemy in the waves can be spawned', () => {
   const game = newGame();
   const kinds = new Set();
@@ -97,6 +137,41 @@ test('every kind of enemy in the waves can be spawned', () => {
     game.spawn(kind);
     assert.ok(game.enemies.length > 0, kind);
     for (const enemy of game.enemies) assert.ok(enemy.hp > 0 && enemy.score > 0, kind);
+  }
+});
+
+// ------------------------------------------------------------------ power-ups ---
+
+/** How often a random power-up is POWER, out of a thousand, with this gun on this wave. */
+function powerShare(wave, weapon) {
+  const game = newGame();
+  Object.assign(game, { wave });
+  Object.assign(game.player, { weapon, health: 60, energy: 60 });
+  const picks = Array.from({ length: 1000 }, () => game.choosePowerup());
+  for (const pick of picks) assert.ok(POWER_KINDS.includes(pick));
+  return picks.filter((pick) => pick === 'power').length;
+}
+
+test('POWER drops when the gun is behind, rarely when it is level and never when ahead', () => {
+  assert.ok(powerShare(9, 3) > 300);
+  const level = powerShare(9, 4);
+  assert.ok(level > 5 && level < 80, `${level} of 1000`);
+  assert.equal(powerShare(4, 4), 0);
+});
+
+test('an Ace drops POWER exactly when the gun is behind', () => {
+  for (const [weapon, wanted] of [[3, true], [5, false]]) {
+    let count = 0;
+    for (let n = 0; n < 20; n++) {
+      const game = newGame(3);
+      game.player.weapon = weapon;
+      game.enemies = [];
+      game.spawn('ace');
+      game.destroy(game.enemies[0]);
+      assert.equal(game.powerups.length, 1);
+      count += game.powerups[0].kind === 'power';
+    }
+    assert.ok(wanted ? count === 20 : count < 8, `POWER ${weapon}: ${count} of 20`);
   }
 });
 

@@ -85,7 +85,7 @@ hit the middle of the plane, which is the same size at every power level; the
 body that touches enemies and collects pick-ups matches the airframe you see,
 and turning never changes it. Boosting drains the energy meter in
 the bottom-left console. Every ring or coin tops it up a little and an ENERGY
-pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.1 to the multiplier. Every third pickup is a gold coin
+pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.06 to the multiplier. Every third pickup is a gold coin
 worth triple the base points. Every 50 coins grant Repair at 70 health or
 less, or Rapid otherwise. Boss bays release drones or darts. Pulse clears
 shots and drops up to four pickups. Bank adds half a multiplier level and

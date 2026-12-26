@@ -85,19 +85,21 @@ export const POWERUP_SPEED = 70;      // falling speed
 export const POWERUP_MAGNET = 90;     // pulled toward the player within this distance
 export const PITY_TIME = 40;          // if nothing has dropped for this long, the next kill drops
 export const TUTORIAL_KILL = 10;      // this kill of the run always drops POWER
-// Weapon level a player "should" have on each wave; POWER drops more often when behind.
-// Starting on a later stage gives the level for its first wave (stage 3: 4, stage 4 on: 5).
-// From wave 16 (stage 4) the full level 5 is expected.
+// Weapon level a player "should" have on each wave. POWER drops often when behind it and
+// hardly ever otherwise, so the gun grows with the stages instead of all in the first one.
+// From wave 14 (3-4) the full level 5 is expected. Starting on a later stage gives the
+// level for its first wave: 3 on stage 2, 4 on stage 3 and 5 from stage 4 on.
 const EXPECTED_LEVEL: Record<number, number> = {
-  1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 4, 9: 4, 10: 4,
-  11: 4, 12: 4, 13: 4, 14: 4, 15: 4,
+  1: 1, 2: 2, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3, 9: 4, 10: 4, 11: 4, 12: 4, 13: 4,
 };
+// How likely a random power-up is to be POWER, against the weights of the others (pickups.ts).
+export const POWER_WEIGHT = { behind: 60, level: 4, ahead: 0, max: 3 };
 export const expectedLevel = (wave: number): number => EXPECTED_LEVEL[wave] ?? MAX_WEAPON_LEVEL;
 
 // --- Score rings ----------------------------------------------------------------------
 export const COINS_PER_BONUS = 50;
 export const RING_POINTS = 10;        // per ring (triple for coins), times the multiplier
-export const RING_MULT_STEP = 0.1;   // multiplier gained per ring
+export const RING_MULT_STEP = 0.06;  // multiplier gained per ring
 export const RING_ENERGY = 3;         // boost energy per ring or coin (the only refill besides ENERGY pick-ups, except on Easy)
 export const MAX_MULTIPLIER = 5.0;
 export const MULT_HOLD = 3.0;         // seconds without a ring before the multiplier starts to fall
@@ -109,14 +111,23 @@ export const MAX_RINGS = 24;         // beyond this, rings pay out instantly
 // hp, speed (px/s), score, rings dropped, power-up drop chance
 export const FIGHTER = { hp: 8, speed: [170, 230] as const, score: 100, rings: 2, drop: 0.03, width: 56 };
 export const ACE = { hp: 14, score: 500, rings: 3, width: 56, cross_time: 4.5, fire_every: 1.4 };
+// Fighters also come in formation, flying straight. A vee is a leader who shoots and two
+// wingmen; a wall is a row right across the screen with a gap to slip through.
+export const VEE = { speed: 205, side: 58, back: 34 };            // px from the leader to each wingman
+export const WALL = { speed: 150, columns: 7, gap: 2, first_x: 33, step: 64 };
+export const DART_BURST = { count: 3, every: 0.28 };              // `darts` in a wave: Darts in quick succession
 export const DRONE = { hp: 3, speed: 160, score: 60, rings: 1, drop: 0.03, width: 32, sway: 60, sway_speed: 2.6 };
 export const GUNSHIP = {
-  hp: 60, speed: 90, score: 1500, rings: 6, width: 58, hover_y: 130, hover_time: 10.0,
+  hp: 60, speed: 90, score: 1500, rings: 6, drop: 0.6, width: 58, hover_y: 130, hover_time: 10.0,
   rocket_every: 2.2, spread_every: 2.6, fireball_every: 3.5,
 };
 // Shared by every boss: where it stops after flying in, the invulnerable pause
-// between phases, and the rings it drops.
-export const BOSS = { y: 150, break_time: 1.5, phase_rings: 8, death_rings: 20, score: 20000 };
+// between phases, and the rings it drops. The six flying ones start phase 2 and phase 3
+// with this much health left, and swing from side to side faster in each (radians/s).
+export const BOSS = {
+  y: 150, break_time: 1.5, phase_rings: 8, death_rings: 20, score: 20000,
+  phases: [0.6, 0.3] as const, sweep: [0.6, 0.85, 1.15] as const,
+};
 // Every boss also breathes waves of slow, spinning fireballs from both wings (Gunships
 // and the Ace fire smaller ones). They fan out downward and hang in the air, so the
 // longer the fight, the less room you have. count and every are per phase (1, 2, 3);
@@ -174,37 +185,40 @@ export const leviathanHp = (k = 1): number => LEVIATHAN.sections.flatMap((s) => 
   .reduce((sum, [kind]) => sum + Math.round(LEVIATHAN.guns[kind].hp * k), Math.round(LEVIATHAN.core_hp * k));
 
 export const BOSSES = {
-  rotor:    { name: 'ROTOR', hp: 680, about: 'TWIN FANS AND ROCKET PAIRS' },
-  manta:    { name: 'MANTA', hp: 980, about: 'CROSSING SHOTS FROM BOTH WINGS' },
-  eclipse:  { name: 'ECLIPSE', hp: 1150, about: 'REVERSING SPIRAL BURSTS' },
-  blizzard: { name: 'BLIZZARD', hp: 1280, about: 'FIND THE GAP IN THE ICE WALL' },
-  furnace:  { name: 'FURNACE', hp: 1400, about: 'RING BURSTS AND DRONE ESCORTS' },
-  phoenix:  { name: 'PHOENIX', hp: 1580, about: 'SWEEPS AND HOMING ROCKETS' },
+  rotor:    { name: 'ROTOR', hp: 520, about: 'TWIN FANS AND ROCKET PAIRS' },
+  manta:    { name: 'MANTA', hp: 1050, about: 'CROSSING SHOTS FROM BOTH WINGS' },
+  eclipse:  { name: 'ECLIPSE', hp: 1400, about: 'REVERSING SPIRAL BURSTS' },
+  blizzard: { name: 'BLIZZARD', hp: 1650, about: 'FIND THE GAP IN THE ICE WALL' },
+  furnace:  { name: 'FURNACE', hp: 2000, about: 'RING BURSTS AND DRONE ESCORTS' },
+  phoenix:  { name: 'PHOENIX', hp: 2250, about: 'SWEEPS AND HOMING ROCKETS' },
   leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
 };
 export type BossKey = keyof typeof BOSSES;
 export type FlyerKey = Exclude<BossKey, 'leviathan'>;       // the six ordinary bosses
 
+// `first`: seconds from entering the screen to the first shot.
 export const PATROLS = {
-  dreadnought: { hp: 38, score: 900, speed: 86 },
-  carrier: { hp: 32, score: 850, speed: 92 },
-  warlord: { hp: 36, score: 900, speed: 98 },
-  dart: { hp: 5, score: 160, speed: 285 },
-  kite: { hp: 12, score: 280, speed: 145 },
-  swift: { hp: 6, score: 200, speed: 210 },
+  dreadnought: { hp: 38, score: 900, speed: 86, first: 0.8 },
+  carrier: { hp: 32, score: 850, speed: 92, first: 0.7 },
+  warlord: { hp: 36, score: 900, speed: 98, first: 0.7 },
+  dart: { hp: 7, score: 160, speed: 285, first: 0.35 },
+  kite: { hp: 16, score: 280, speed: 145, first: 0.5 },
+  swift: { hp: 8, score: 200, speed: 210, first: 0.45 },
 };
 export type PatrolKey = keyof typeof PATROLS;
+export const PATROL_DROP = { small: 0.04, big: 0.3 };
+export const NOSE_GLOW = 0.2;         // a small patrol's nose glows this long before its first shot
 export const POD_OFFSET = 44;         // px from the Dreadnought's middle to each propeller pod, which fires its rockets
 
 export type MusicTrack = 'game' | 'menu' | 'stage2' | 'stage3' | 'boss';
-export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey; patrol: PatrolKey[] }[] = [
-  { name: 'DESERT CANYON', background: 'background.jpg', music: 'game', boss: 'rotor', patrol: ['dart', 'dreadnought'] },
-  { name: 'COASTLINE', background: 'backgrounds/reef.webp', music: 'stage2', boss: 'manta', patrol: ['swift', 'carrier'] },
-  { name: 'NIGHT FRONT', background: 'backgrounds/harbor.webp', music: 'stage3', boss: 'eclipse', patrol: ['kite', 'warlord'] },
-  { name: 'FROST PASS', background: 'backgrounds/ice.webp', music: 'stage2', boss: 'blizzard', patrol: ['swift', 'dreadnought', 'kite'] },
-  { name: 'ASH RIDGE', background: 'backgrounds/lava.webp', music: 'stage3', boss: 'furnace', patrol: ['dart', 'carrier', 'warlord'] },
-  { name: 'LOST VALLEY', background: 'backgrounds/jungle.webp', music: 'game', boss: 'phoenix', patrol: ['kite', 'warlord', 'swift', 'carrier', 'dart', 'dreadnought'] },
-  { name: 'STRATOSPHERE', background: 'backgrounds/sky.webp', music: 'stage3', boss: 'leviathan', patrol: ['swift', 'dreadnought', 'dart', 'warlord', 'kite', 'carrier'] },
+export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey }[] = [
+  { name: 'DESERT CANYON', background: 'background.jpg', music: 'game', boss: 'rotor' },
+  { name: 'COASTLINE', background: 'backgrounds/reef.webp', music: 'stage2', boss: 'manta' },
+  { name: 'NIGHT FRONT', background: 'backgrounds/harbor.webp', music: 'stage3', boss: 'eclipse' },
+  { name: 'FROST PASS', background: 'backgrounds/ice.webp', music: 'stage2', boss: 'blizzard' },
+  { name: 'ASH RIDGE', background: 'backgrounds/lava.webp', music: 'stage3', boss: 'furnace' },
+  { name: 'LOST VALLEY', background: 'backgrounds/jungle.webp', music: 'game', boss: 'phoenix' },
+  { name: 'STRATOSPHERE', background: 'backgrounds/sky.webp', music: 'stage3', boss: 'leviathan' },
 ];
 export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
 export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed
@@ -215,21 +229,72 @@ export const ORB_DAMAGE = 10;
 export const ROCKET_DAMAGE = 15;
 
 // --- Waves & difficulty -------------------------------------------------------------
+/** What a wave can be made of: patrols, squads of drones, bursts of Darts and so on. */
+export type WaveUnit = PatrolKey | 'fighter' | 'vee' | 'wall' | 'drones' | 'darts' | 'gunship' | 'ace';
+/** The waves of each stage before its boss: `len` seconds for the units to arrive in, and
+ *  how many of each. A stage shows a patrol only where it stands out from the map: no
+ *  Dart over the desert, Swift over ice, Kite over jungle or Carrier over lava. */
+export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][] = [
+  [ // Desert Canyon: move and shoot, then the first Gunship
+    { len: 9, units: { fighter: 10 } },
+    { len: 10, units: { fighter: 12, swift: 1, drones: 1 } },
+    { len: 12, units: { fighter: 12, swift: 2, drones: 2, ace: 1 } },
+    { len: 13, units: { fighter: 10, vee: 1, swift: 2, dreadnought: 1, gunship: 1, ace: 1 } },
+  ],
+  [ // Coastline: clear the swarms
+    { len: 13, units: { fighter: 12, dart: 5, drones: 4 } },
+    { len: 14, units: { fighter: 12, dart: 6, drones: 6, carrier: 1, ace: 1 } },
+    { len: 15, units: { fighter: 10, vee: 1, dart: 8, drones: 6, carrier: 2, gunship: 1 } },
+    { len: 16, units: { fighter: 8, dart: 8, drones: 5, gunship: 1, ace: 1 } },
+  ],
+  [ // Night Front: slow shots, and more to choose from than you can shoot
+    { len: 14, units: { fighter: 18, vee: 1, kite: 6, warlord: 2, drones: 3 } },
+    { len: 15, units: { fighter: 14, vee: 2, kite: 8, warlord: 3, gunship: 2, ace: 1 } },
+    { len: 16, units: { fighter: 16, vee: 2, kite: 9, warlord: 4, gunship: 3, drones: 3 } },
+    { len: 17, units: { fighter: 12, vee: 3, kite: 10, gunship: 3, ace: 1 } },
+  ],
+  [ // Frost Pass: find the gap in the wall
+    { len: 15, units: { wall: 5, dart: 8, fighter: 10, kite: 3, dreadnought: 2 } },
+    { len: 16, units: { wall: 5, vee: 5, dart: 4, kite: 7, carrier: 2, ace: 1 } },
+    { len: 17, units: { wall: 6, dart: 10, fighter: 8, gunship: 3, dreadnought: 3, drones: 3 } },
+    { len: 18, units: { wall: 5, vee: 5, kite: 8, gunship: 2, dreadnought: 2, ace: 1 } },
+  ],
+  [ // Ash Ridge: bursts of Darts, so react fast
+    { len: 15, units: { darts: 6, fighter: 14, dreadnought: 2, warlord: 1 } },
+    { len: 16, units: { darts: 8, vee: 6, swift: 4, warlord: 3, ace: 1 } },
+    { len: 17, units: { darts: 9, fighter: 12, swift: 6, dreadnought: 3, gunship: 3, drones: 3 } },
+    { len: 18, units: { darts: 10, vee: 6, swift: 4, dreadnought: 2, gunship: 3, ace: 1 } },
+  ],
+  [ // Lost Valley: everything together
+    { len: 16, units: { wall: 4, darts: 5, fighter: 10, swift: 8, warlord: 2, carrier: 2 } },
+    { len: 17, units: { vee: 7, swift: 9, dreadnought: 3, drones: 6, gunship: 3, ace: 1 } },
+    { len: 18, units: { darts: 8, wall: 5, swift: 8, warlord: 3, carrier: 3, gunship: 2 } },
+    { len: 19, units: { wall: 5, darts: 7, vee: 5, swift: 6, dreadnought: 2, gunship: 3, ace: 2 } },
+  ],
+  [ // Stratosphere: short waves, a breather before Leviathan
+    { len: 12, units: { fighter: 10, vee: 3, kite: 5, drones: 3 } },
+    { len: 13, units: { wall: 4, darts: 5, carrier: 2, gunship: 1, ace: 1 } },
+    { len: 14, units: { kite: 6, swift: 5, vee: 4, dreadnought: 2, warlord: 2, gunship: 2 } },
+    { len: 13, units: { wall: 3, darts: 4, vee: 3, ace: 2 } },
+  ],
+];
+/** Chance that a lone Fighter shoots, before the difficulty's `shooters`. The first two waves never do. */
+export const fighterShoots = (wave: number): number => (wave < 3 ? 0 : Math.min(0.75, 0.08 * (wave - 1)));
 export const BOSS_EVERY = 5;          // a boss arrives on waves 5, 10, 15... (so a stage is 5 waves)
 export const WAVE_BREAK = 2.5;        // seconds of calm (with the WAVE banner) between waves
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface Mods {
   hp: number; shot_speed: number; damage: number; drops: number; score: number;
-  bombs: number; invuln: number; harsh: boolean;
+  bombs: number; invuln: number; harsh: boolean; shooters: number;
   regen: boolean;     // boost energy refills by itself while Shift is up
 }
 export const DIFFICULTIES: Record<Difficulty, Mods> = {
   // enemy hp, enemy shot speed, damage taken, drop chance, score multiplier,
   // starting bombs, invulnerability after a hit (s), multiplier reset (not halved) when hit,
-  // energy refilling by itself
-  easy: { hp: 0.75, shot_speed: 0.8, damage: 0.6, drops: 1.33, score: 0.75, bombs: 3, invuln: 1.5, harsh: false, regen: true },
-  normal: { hp: 1.0, shot_speed: 1.0, damage: 1.0, drops: 1.0, score: 1.0, bombs: 2, invuln: 1.0, harsh: false, regen: false },
-  hard: { hp: 1.3, shot_speed: 1.2, damage: 1.35, drops: 0.67, score: 1.5, bombs: 1, invuln: 0.8, harsh: true, regen: false },
+  // Fighters that shoot, energy refilling by itself
+  easy: { hp: 0.75, shot_speed: 0.8, damage: 0.6, drops: 1.33, score: 0.75, bombs: 3, invuln: 1.5, harsh: false, shooters: 0.6, regen: true },
+  normal: { hp: 1.0, shot_speed: 1.0, damage: 1.0, drops: 1.0, score: 1.0, bombs: 2, invuln: 1.0, harsh: false, shooters: 1, regen: false },
+  hard: { hp: 1.2, shot_speed: 1.2, damage: 1.35, drops: 0.67, score: 1.5, bombs: 1, invuln: 0.8, harsh: true, shooters: 1.4, regen: false },
 };
 export const DIFFICULTY_NAMES = Object.keys(DIFFICULTIES) as Difficulty[];
 

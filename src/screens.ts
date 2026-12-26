@@ -373,7 +373,7 @@ export class HowToPlay extends MenuScreen {
   private enemies(p: Painter, box: Rect): void {
     const rows: [Tex, string, string][] = [
       [IMG.fighter, 'FIGHTER', 'DIVES AT YOU - LATER WAVES SHOOT'],
-      [IMG.ace, 'ACE', 'FAST SPREAD SHOTS - DROPS POWER'],
+      [IMG.ace, 'ACE', 'FAST SPREAD SHOTS - DROPS A PICK-UP'],
       [IMG.drone[0], 'DRONE', 'WEAVES IN FORMATIONS'],
       [IMG.gunship[0], 'GUNSHIP', 'FIRES ROCKETS - ESCAPES IF IGNORED'],
     ];

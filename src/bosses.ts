@@ -50,7 +50,7 @@ export abstract class Boss extends Enemy {
 
   get phase(): 1 | 2 | 3 {
     const frac = this.hp / this.maxHp;
-    return frac > 0.6 ? 1 : frac > 0.3 ? 2 : 3;
+    return frac > C.BOSS.phases[0] ? 1 : frac > C.BOSS.phases[1] ? 2 : 3;
   }
 
   get muzzle(): Vec {
@@ -103,7 +103,7 @@ export abstract class Boss extends Enemy {
   }
 
   protected move(dt: number): void {
-    this.angle += [0.6, 0.85, 1.15][this.phase - 1] * dt;
+    this.angle += C.BOSS.sweep[this.phase - 1] * dt;
     this.pos.x = C.WIDTH / 2 + this.sweep * Math.sin(this.angle);
   }
 

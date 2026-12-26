@@ -1,5 +1,5 @@
 /** The ordinary enemies, and the base class every enemy and boss shares. */
-import { IMG, type PowerKind } from './assets';
+import { IMG } from './assets';
 import * as C from './config';
 import { Anim, Entity } from './entity';
 import type { GameScreen } from './game';
@@ -11,7 +11,6 @@ export class Enemy extends Entity {
   score = 0;
   rings = 0;
   drop = 0;                               // chance of a random power-up (1 = always)
-  guaranteed: PowerKind | null = null;    // a power-up kind this enemy always drops
   size: 'small' | 'large' | 'boss' = 'small';   // explosion size when destroyed
   small = false;                          // small planes don't survive ramming the player
   hp: number;
@@ -53,13 +52,14 @@ export class Fighter extends Enemy {
   private vel: Vec;
   private fireY: number | null;
 
-  constructor(x: number, hp: number, shoots: boolean) {
+  /** `formation`: the speed to hold, dead straight, as part of a vee or a wall. */
+  constructor(x: number, hp: number, shoots: boolean, formation = 0) {
     super(IMG.fighter, x, -30, hp);
     this.score = C.FIGHTER.score;
     this.rings = C.FIGHTER.rings;
     this.drop = C.FIGHTER.drop;
     this.small = true;
-    this.vel = new Vec(rand(-30, 30), rand(C.FIGHTER.speed[0], C.FIGHTER.speed[1]));
+    this.vel = formation ? new Vec(0, formation) : new Vec(rand(-30, 30), rand(C.FIGHTER.speed[0], C.FIGHTER.speed[1]));
     this.fireY = shoots ? rand(100, 320) : null;
   }
 
@@ -80,7 +80,8 @@ export class Fighter extends Enemy {
   }
 }
 
-/** A red HENRY that sweeps across the screen firing spreads. Always drops POWER. */
+/** A red HENRY that sweeps across the screen firing spreads. Always drops a
+ *  power-up: POWER if the gun is behind (see reward() in game.ts). */
 export class Ace extends Enemy {
   private direction: number;
   private time = 0;
@@ -90,7 +91,7 @@ export class Ace extends Enemy {
     super(IMG.ace, fromLeft ? -40 : C.WIDTH + 40, 60, hp);
     this.score = C.ACE.score;
     this.rings = C.ACE.rings;
-    this.guaranteed = 'power';
+    this.drop = 1;
     this.direction = fromLeft ? 1 : -1;
   }
 
@@ -154,7 +155,7 @@ export class Drone extends Enemy {
 }
 
 /** Armoured airship from enemy.png - hovers, fires rockets, then escapes upward
- *  if it isn't destroyed in time. Always drops a power-up. */
+ *  if it isn't destroyed in time. Often drops a power-up. */
 export class Gunship extends Enemy {
   private anim = new Anim(IMG.gunship, 0.1);
   private state: 'enter' | 'hover' | 'leave' = 'enter';
@@ -169,7 +170,7 @@ export class Gunship extends Enemy {
     super(IMG.gunship[0], x, -70, hp);
     this.score = C.GUNSHIP.score;
     this.rings = C.GUNSHIP.rings;
-    this.drop = 1;
+    this.drop = C.GUNSHIP.drop;
     this.size = 'large';
     this.startX = x;
   }
@@ -218,7 +219,7 @@ export class Gunship extends Enemy {
 export class Patrol extends Enemy {
   private anim: Anim;
   private age = 0;
-  private cooldown = 1.35;
+  private cooldown: number;
   private volley = 0;
 
   constructor(readonly kind: C.PatrolKey, private origin: number, hp: number) {
@@ -231,10 +232,16 @@ export class Patrol extends Enemy {
       this.sync();
     }
     this.anim = new Anim(frames, 0.1);
+    this.cooldown = C.PATROLS[kind].first;
     this.small = C.PATROLS[kind].hp < 20;
     this.score = C.PATROLS[kind].score;
     this.rings = this.small ? 2 : 5;
-    this.drop = this.small ? 0.06 : 0.42;
+    this.drop = this.small ? C.PATROL_DROP.small : C.PATROL_DROP.big;
+  }
+
+  /** A small patrol is about to fire its first shot: 0-1, how close that is. */
+  get charge(): number {
+    return this.small && !this.volley ? clamp(1 - this.cooldown / C.NOSE_GLOW, 0, 1) : 0;
   }
 
   update(dt: number, game: GameScreen): void {

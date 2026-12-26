@@ -46,9 +46,10 @@ export class Ring extends Entity {
 
 // ---------------------------------------------------------------- power-ups ---
 // Colour rule: a capsule is the colour of the HUD bar or timer it fills.
-// Green is kept for score rings and magenta for enemy shots.
+// Green is kept for score rings and magenta for enemy shots. The weights say how likely each
+// kind is; choosePowerup() in game.ts changes them to suit what the player needs.
 export const POWERUPS: Record<PowerKind, { color: C.RGB; name: string; desc: string; weight: number }> = {
-  power: { color: C.ORANGE, name: 'POWER', desc: 'WEAPON LEVEL UP', weight: 20 },
+  power: { color: C.ORANGE, name: 'POWER', desc: 'WEAPON LEVEL UP', weight: C.POWER_WEIGHT.level },
   rapid: { color: C.HIGHLIGHT, name: 'RAPID', desc: 'FASTER FIRE FOR 8S', weight: 14 },
   missile: { color: C.PURPLE, name: 'MISSILES', desc: 'HOMING ROCKETS FOR 12S', weight: 12 },
   shield: { color: C.CYAN, name: 'SHIELD', desc: 'BLOCKS ALL DAMAGE FOR 8S', weight: 12 },

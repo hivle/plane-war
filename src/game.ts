@@ -182,8 +182,26 @@ export class GameScreen extends Screen {
     const hp = this.enemyHp;
     switch (kind) {
       case 'fighter': {
-        const shoots = this.wave >= 3 && Math.random() < Math.min(0.7, 0.15 * (this.wave - 2));
+        const shoots = Math.random() < this.mods.shooters * C.fighterShoots(this.wave);
         this.enemies.push(new Fighter(rand(40, C.WIDTH - 40), round(C.FIGHTER.hp * hp), shoots));
+        break;
+      }
+      case 'vee': {
+        const { speed, side, back } = C.VEE;
+        const x = rand(52 + side, C.WIDTH - 52 - side);
+        for (const wing of [-1, 0, 1]) {
+          const fighter = new Fighter(x + wing * side, round(C.FIGHTER.hp * hp), !wing && Math.random() < this.mods.shooters, speed);
+          if (wing) fighter.pos.y -= back;
+          this.enemies.push(fighter);
+        }
+        break;
+      }
+      case 'wall': {
+        const { speed, columns, gap, first_x, step } = C.WALL;
+        const open = randInt(0, columns - gap);
+        for (let i = 0; i < columns; i++) {
+          if (i < open || i >= open + gap) this.enemies.push(new Fighter(first_x + i * step, round(C.FIGHTER.hp * hp), false, speed));
+        }
         break;
       }
       case 'ace':
@@ -612,8 +630,8 @@ export class GameScreen extends Screen {
       this.drop('power', pos);            // the run's 10th kill always upgrades the gun
     } else if (enemy instanceof LeviathanPart && this.underpowered && this.firstGunDown()) {
       this.drop('power', pos);            // a weak gun would make the rest of the section drag
-    } else if (enemy.guaranteed) {
-      this.drop(enemy.guaranteed, pos);
+    } else if (enemy instanceof Ace && this.underpowered) {
+      this.drop('power', pos);
     } else if (enemy.drop >= 1 || this.sinceDrop >= C.PITY_TIME || Math.random() < enemy.drop * this.mods.drops) {
       this.drop(this.choosePowerup(), pos);
     }
@@ -725,12 +743,18 @@ export class GameScreen extends Screen {
     return this.player.weapon < C.expectedLevel(this.wave);
   }
 
+  private get powerWeight(): number {
+    const level = this.player.weapon, w = C.POWER_WEIGHT;
+    if (level >= C.MAX_WEAPON_LEVEL) return w.max;
+    return this.underpowered ? w.behind : level > C.expectedLevel(this.wave) ? w.ahead : w.level;
+  }
+
   /** Weighted random kind, nudged toward what the player needs right now. */
   private choosePowerup(): PowerKind {
     const p = this.player;
     const weights = POWER_KINDS.map((kind) => {
       let w = POWERUPS[kind].weight;
-      if (kind === 'power') w = p.weapon >= C.MAX_WEAPON_LEVEL ? 5 : this.underpowered ? 60 : 20;
+      if (kind === 'power') w = this.powerWeight;
       else if (kind === 'heal') w *= p.health < 50 ? 2 : p.health >= 90 ? 0.25 : 1;
       else if (kind === 'energy') w *= p.energy < 40 ? 2.5 : p.energy >= 90 ? 0.2 : 1;
       else if (kind === 'shield' && p.shield > 4) w = 0;
@@ -928,6 +952,10 @@ export class GameScreen extends Screen {
       if (e.ground) continue;
       g.image(e.flash > 0 ? flashOf(e.image, e.size === 'boss') : e.image, e.rect.x + ox, e.rect.y + oy);
       if (e instanceof StageBoss) e.drawBays(g, ox, oy);
+      if (e instanceof Patrol && e.charge) {
+        g.fillCircle(C.MAGENTA, e.rect.centerx + ox, e.rect.bottom - 3 + oy, 3 + 5 * e.charge, 0.6);
+        g.fillCircle(C.WHITE, e.rect.centerx + ox, e.rect.bottom - 3 + oy, 1 + 2 * e.charge);
+      }
     }
     for (const b of this.bullets) g.image(b.image, b.rect.x + ox, b.rect.y + oy);
     for (const m of this.missiles) g.image(m.image, m.rect.x + ox, m.rect.y + oy);
