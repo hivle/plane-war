@@ -162,7 +162,7 @@ class StageSelect extends MenuScreen {
   private unlocked: number;
 
   constructor(app: App, difficulty: C.Difficulty) {
-    super(app, [], { top: 440, spacing: 42 });
+    super(app, []);
     this.unlocked = app.settings.unlocked_stage;
     const items = C.STAGES.map((stage, i) => {
       if (i < this.unlocked) {
@@ -173,14 +173,14 @@ class StageSelect extends MenuScreen {
         `BEAT THE ${C.BOSSES[C.STAGES[i - 1].boss].name} TO UNLOCK`);
     });
     items.push(new Button('BACK', () => this.back(), 'CHOOSE ANOTHER DIFFICULTY'));
-    this.menu = new Menu(items, 418, 35, C.TEXT_MEDIUM, 280);
+    this.menu = new Menu(items, 386, 33, C.TEXT_MEDIUM, 280);
   }
 
   draw(p: Painter): void {
     this.drawBackground(p);
-    p.text(this.title, C.TEXT_LARGE, C.WHITE, CX, 110);
+    p.text(this.title, C.TEXT_LARGE, C.WHITE, CX, 90);
     const i = Math.min(this.menu.index, C.STAGES.length - 1);
-    const frame = Rect.centered(CX, 250, 300, 170);
+    const frame = Rect.centered(CX, 220, 300, 170);
     p.image(IMG.previews[i], frame.x, frame.y);
     const stage = C.STAGES[i];
     if (i >= this.unlocked) {
@@ -188,8 +188,8 @@ class StageSelect extends MenuScreen {
       p.text('LOCKED', C.TEXT_MEDIUM, C.GREY, frame.centerx, frame.centery);
     }
     p.strokeRect(C.WHITE, frame, 2);
-    p.text(stage.name, C.TEXT_SMALL, C.HIGHLIGHT, CX, 358);
-    p.text('BOSS ' + C.BOSSES[stage.boss].name, C.TEXT_TINY, C.GREY, CX, 382);
+    p.text(stage.name, C.TEXT_SMALL, C.HIGHLIGHT, CX, 327);
+    p.text('BOSS ' + C.BOSSES[stage.boss].name, C.TEXT_TINY, C.GREY, CX, 350);
     this.menu.draw(p, this.app.now);
     this.drawHint(p);
   }
@@ -404,14 +404,14 @@ export class HowToPlay extends MenuScreen {
   }
 
   private bosses(p: Painter, box: Rect): void {
-    let y = box.top + 38;
+    let y = box.top + 34;
     C.STAGES.forEach((stage, i) => {
       const boss = C.BOSSES[stage.boss];
-      p.imageCentered(this.icon(boss.name, IMG.boss[stage.boss][0], 65, 55), box.left + 46, y);
-      p.text(boss.name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 92, y - 18, 'midleft');
-      p.text(`STAGE ${i + 1} - ${stage.name}`, C.TEXT_TINY, C.GREY, box.left + 92, y + 4, 'midleft');
-      p.text(boss.about, C.TEXT_TINY, C.WHITE, box.left + 92, y + 22, 'midleft');
-      y += 67;
+      p.imageCentered(this.icon(boss.name, stage.boss === 'leviathan' ? IMG.leviathan.icon : IMG.boss[stage.boss][0], 65, 50), box.left + 46, y);
+      p.text(boss.name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 92, y - 17, 'midleft');
+      p.text(`STAGE ${i + 1} - ${stage.name}`, C.TEXT_TINY, C.GREY, box.left + 92, y + 2, 'midleft');
+      p.text(boss.about, C.TEXT_TINY, C.WHITE, box.left + 92, y + 17, 'midleft');
+      y += 56;
     });
   }
 

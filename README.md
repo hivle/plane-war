@@ -1,9 +1,9 @@
 # Plane War
 
 A vertical-scrolling arcade shooter that runs in the browser. It started as a
-Grade 10 CS project in Python and has grown into a full arcade game: six
-stages, waves of enemies, three-phase bosses, power-ups, score combos, high
-scores and a complete menu system.
+Grade 10 CS project in Python and has grown into a full arcade game: seven
+stages, waves of enemies, three-phase bosses, a warship longer than the
+screen, power-ups, score combos, high scores and a complete menu system.
 
 **Play it: https://henrywu.app/plane-war/** (no download, nothing to install)
 
@@ -41,10 +41,10 @@ focus. There are no touch controls yet, so it needs a keyboard to fly.
 
 ## How the game plays
 
-The browser campaign has four waves and a boss per stage. Beat Phoenix to
-loop back to the desert at higher difficulty. Settings, high scores and stage
-unlocks stay in the browser. Runs in progress from the former three-stage
-version cannot transfer into this version.
+The browser campaign has four waves and a boss per stage. Beat Leviathan
+to loop back to the desert at higher difficulty. Settings, high scores and stage
+unlocks stay in the browser. A run in progress from an older version cannot
+carry on in this one.
 
 | Stage | Boss | Pattern |
 | --- | --- | --- |
@@ -54,6 +54,25 @@ version cannot transfer into this version.
 | Frost Pass | Blizzard | Shifting gaps in a wall of shots |
 | Ash Ridge | Furnace | Ring bursts and drone escorts |
 | Lost Valley | Phoenix | Wing sweeps and homing rockets |
+| Stratosphere | Leviathan | Four gun decks, then the reactor core |
+
+Leviathan is the long fight at the end: two and a half to three and a half
+minutes, against about half a minute for the others. The ship is wider than the
+screen and nearly four screens long. You fly over it, so touching the hull does
+no harm. It slides down the screen and stops at five sections:
+
+1. **Bow Guns**: two turrets and an orb dome.
+2. **Broadside**: three turrets and two missile silos that open before they fire.
+3. **Flight Deck**: two hangars that launch drones (darts once badly damaged), a dome and a turret.
+4. **Beam Battery**: three beam projectors and two turrets. A thin line flickers
+   for a second where a beam is about to fire. At least one lane is always free,
+   and destroying a projector cuts its beam off.
+5. **Reactor**: the core, with three phases. It can only be hurt while its shutters are open.
+   Don't hug it: a red circle fills up around the core, then a heat burst burns anything inside.
+
+Destroy every gun in a section and the ship moves on, which gives you a short
+rest and a power-up. The second and fourth sections also drop a Repair. The
+health bar shows the whole ship, with a mark where each section ends.
 
 Dreadnought, Carrier and Warlord fly regular patrols alongside Dart, Kite and
 Swift. POWER changes the plane's appearance and firing pattern. Enemy shots only
@@ -104,6 +123,7 @@ src/
   app.ts          # The stack of screens; only the top one gets input and updates
   game.ts         # The game screen: waves, collisions, scoring, HUD
   entities.ts     # Player, shots, enemies, bosses, rings, power-ups, explosions
+  leviathan.ts    # The full-screen boss: the ship, its guns, beams and core
   screens.ts      # Menus: main menu, difficulty, stage select, settings, high scores,
                   # how to play, credits, pause, game over
   ui.ts           # The keyboard/mouse menu and its items

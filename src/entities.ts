@@ -253,14 +253,14 @@ export class Bullet extends Entity {
 }
 
 /** Shortest turn (degrees, -180..180) from heading `have` to heading `want`. */
-const turnTo = (want: number, have: number): number => ((((want - have + 180) % 360) + 360) % 360) - 180;
+export const turnTo = (want: number, have: number): number => ((((want - have + 180) % 360) + 360) % 360) - 180;
 
 /** Homing rocket fired by the MISSILE power-up (a blue-tinted copy of the enemy rocket). */
 export class Missile extends Entity {
   vel: Vec;
   damage = C.MISSILE_DAMAGE;
   private life = 3.0;
-  private target: Enemy | null = null;
+  private target: Enemy | null = null;    // never one that can't be hurt right now
 
   constructor(x: number, y: number, side: number) {
     const vel = new Vec(side * 0.5, -1).unit().times(C.MISSILE_SPEED);
@@ -269,11 +269,11 @@ export class Missile extends Entity {
   }
 
   update(dt: number, enemies: Enemy[], particles: Particles): void {
-    if (!this.target || !this.target.alive) {
+    if (!this.target || !this.target.alive || this.target.invulnerable) {
       this.target = null;
       let best = Infinity;
       for (const e of enemies) {
-        if (!e.alive) continue;
+        if (!e.alive || e.invulnerable) continue;
         const d = this.pos.distSq(e.pos);
         if (d < best) {
           best = d;
@@ -301,6 +301,9 @@ export class Missile extends Entity {
 /** A glowing orb fired by enemies. Only its bright core can hit you, not the glow. */
 export class EnemyShot extends Entity {
   vel: Vec;
+
+  /** Drawn but not dangerous yet (a beam's warning line). */
+  get harmless(): boolean { return false; }
 
   constructor(pos: Vec, vel: Vec, public damage: number, image?: Tex) {
     super(image ?? IMG.orb, pos.x, pos.y);
@@ -391,6 +394,7 @@ export class Enemy extends Entity {
   maxHp: number;
   flash = 0;                              // >0 while the white hit-flash shows
   private flashCooldown = 0;              // so constant fire flickers instead of staying white
+  ground = false;                         // on the hull below: the plane flies over it, so they never collide
   escaped = false;                        // left the screen without being destroyed
 
   constructor(image: Tex, x: number, y: number, hp: number) {
@@ -495,10 +499,19 @@ export class Ace extends Enemy {
 export class Drone extends Enemy {
   private baseX: number;
   private time = 0;
-  private anim = new Anim(IMG.drone, 0.06);
+  private anim: Anim;
+  private rise = 0;                       // seconds left on the hangar lift: not in the air yet
 
-  constructor(x: number, y: number, hp: number, private phase: number) {
-    super(IMG.drone[0], x, y, hp);
+  /** `lit`: off Leviathan's deck, brighter so it stands out from the hull, and it rides the lift up first. */
+  constructor(x: number, y: number, hp: number, private phase: number, readonly lit = false) {
+    const frames = lit ? IMG.drone_lit : IMG.drone;
+    super(frames[0], x, y, hp);
+    this.anim = new Anim(frames, 0.06);
+    if (lit) {
+      this.rise = C.LEVIATHAN.lift_time;
+      this.ground = true;
+      this.setImage(IMG.drone_rise[0]);
+    }
     this.score = C.DRONE.score;
     this.rings = C.DRONE.rings;
     this.drop = C.DRONE.drop;
@@ -508,6 +521,13 @@ export class Drone extends Enemy {
 
   update(dt: number): void {
     this.tickFlash(dt);
+    if (this.rise > 0) {
+      this.rise -= dt;
+      this.ground = this.rise > 0;
+      const sizes = IMG.drone_rise;
+      this.setImage(sizes[clamp(Math.floor((1 - this.rise / C.LEVIATHAN.lift_time) * sizes.length), 0, sizes.length - 1)]);
+      return;
+    }
     this.time += dt;
     this.pos.y += C.DRONE.speed * dt;
     this.pos.x = this.baseX + C.DRONE.sway * Math.sin(this.time * C.DRONE.sway_speed + this.phase);
@@ -577,19 +597,20 @@ export class Gunship extends Enemy {
   }
 }
 
-/** What every stage boss shares: it flies in (can't be hurt yet), has three phases
- *  separated by short invulnerable breaks, drops a pickup for every 8% of health lost
- *  (in game.ts), smokes when badly damaged and breathes waves of slow fireballs from
- *  both wings. Subclasses add move() and attack(). */
+/** What the six flying bosses share: they fly in (can't be hurt yet), have three phases
+ *  separated by short invulnerable breaks, drop a pickup for every 8% of health lost
+ *  (in game.ts), smoke when badly damaged and breathe waves of slow fireballs from
+ *  both wings. Subclasses add move() and attack(). Leviathan keeps the health, phases
+ *  and breaks but has its own update() and lootStep. */
 export abstract class Boss extends Enemy {
   name: string;
   entering = true;
   ringDamage = 0;                 // damage dealt since the last HP ring dropped
   protected angle = 0;            // sweep position; integrated so speed changes don't jump
   protected timers: Record<string, number> = {};
-  private anim: Anim;
-  private breakTimer = 0;
-  private lastPhase = 1;
+  protected anim: Anim;
+  protected breakTimer = 0;
+  protected lastPhase = 1;
   private smokeTimer = 0;
   private fireballTimer = C.BOSS_FIREBALLS.first;
 
@@ -605,6 +626,16 @@ export abstract class Boss extends Enemy {
 
   get invulnerable(): boolean {
     return this.entering || this.breakTimer > 0;
+  }
+
+  /** The health bar is grey: nothing you can shoot would take any off. */
+  get shielded(): boolean {
+    return this.invulnerable;
+  }
+
+  /** Damage it takes to knock one ring or coin loose. */
+  get lootStep(): number {
+    return this.maxHp * 0.08;
   }
 
   get phase(): 1 | 2 | 3 {
@@ -724,13 +755,17 @@ export class Patrol extends Enemy {
   }
 }
 
+/** The six flying bosses: every one but Leviathan (leviathan.ts). */
+export type FlyerKey = Exclude<C.BossKey, 'leviathan'>;
+
 /** All six fights use the original entry, phase transitions and spinning fireballs. */
-const BAY_OFFSETS: Record<C.BossKey, [number, number]> = {
+const BAY_OFFSETS: Record<FlyerKey, [number, number]> = {
   rotor: [57, 8], manta: [69, -10], eclipse: [94, -30],
   blizzard: [90, -18], furnace: [74, -40], phoenix: [90, -35],
 };
 
 export class StageBoss extends Boss {
+  declare readonly key: FlyerKey;
   private get bayPeriod(): number { return this.key === 'furnace' ? 5.8 : 7; }
   private get launchesDarts(): boolean { return this.key === 'manta' || this.key === 'phoenix'; }
 
@@ -764,7 +799,7 @@ export class StageBoss extends Boss {
   }
 
   private volley = 0;
-  constructor(key: C.BossKey, hp: number) {
+  constructor(key: FlyerKey, hp: number) {
     super(key, hp);
     this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
   }

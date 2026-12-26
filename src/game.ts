@@ -8,7 +8,8 @@ import {
   Patrol, StageBoss, type Boss, Bullet, Drone, Effect, type Enemy, EnemyShot, Fighter, Ace, Fireball, Gunship, Missile, Particles,
   Player, PatternShot, POWERUPS, PowerUp, Ring, Rocket, type HitResult, touching, touchingCore,
 } from './entities';
-import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round } from './gfx';
+import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round, shadowOf, type Tex } from './gfx';
+import { Beam, Leviathan, LeviathanPart, SinkingHull, overHull } from './leviathan';
 import type { Painter } from './painter';
 import { GameOver, PauseMenu } from './screens';
 import * as site from './site';
@@ -40,9 +41,10 @@ export class GameScreen extends Screen {
   private bullets: Bullet[] = [];
   private missiles: Missile[] = [];
   enemies: Enemy[] = [];
-  private shots: EnemyShot[] = [];          // enemy orbs, fireballs and rockets
+  shots: EnemyShot[] = [];          // enemy orbs, fireballs and rockets
   private rings: Ring[] = [];
   private powerups: PowerUp[] = [];
+  private hulks: SinkingHull[] = [];        // the full-screen boss going down
   private effects: Effect[] = [];
   private particles = new Particles();
   private popups: Popup[] = [];
@@ -239,17 +241,23 @@ export class GameScreen extends Screen {
       this.enemies.push(new Patrol(key, rand(92, C.WIDTH - 92), round(C.PATROLS[key].hp * hp)));
     } else if (kind === 'boss') {
       const key = C.STAGES[this.stage].boss;
-      this.boss = new StageBoss(key, round(C.BOSSES[key].hp * hp));
+      if (key === 'leviathan') {
+        const ship = this.boss = new Leviathan(hp);
+        this.enemies.push(ship, ...ship.guns());
+        this.sectionBanner(ship);
+      } else {
+        this.boss = new StageBoss(key, round(C.BOSSES[key].hp * hp));
+        this.enemies.push(this.boss);
+      }
       this.bossGhost = this.boss.maxHp;
-      this.enemies.push(this.boss);
     }
   }
 
   /** A carrier sends out a squadron from its deck. */
-  launchEscort(port: Vec, side: number, dart: boolean): void {
+  launchEscort(port: Vec, side: number, dart: boolean, lift = false): void {
     const hp = Math.max(1, round((dart ? C.PATROLS.dart.hp : C.DRONE.hp) * this.enemyHp));
     const unit = dart ? new Patrol('dart', port.x, hp)
-      : new Drone(port.x, port.y, hp, side < 0 ? Math.PI : 0);
+      : new Drone(port.x, port.y, hp, side < 0 ? Math.PI : 0, lift);
     unit.pos.y = port.y;
     unit.sync();
     this.enemies.push(unit);
@@ -280,7 +288,7 @@ export class GameScreen extends Screen {
     if (!this.plan.length && !this.enemies.length) {
       const bonus = round(250 * this.wave * this.mods.score);
       this.score += bonus;
-      const left = C.WAVE_BREAK + (this.bossWave ? 1.5 : 0);
+      const left = this.hulks.length ? C.LEVIATHAN.sink_time : C.WAVE_BREAK + (this.bossWave ? 1.5 : 0);
       this.banner = {
         title: this.bossWave ? 'BOSS DOWN' : 'WAVE CLEAR', sub: `BONUS ${bonus}`,
         color: this.bossWave ? C.HIGHLIGHT : C.GREEN, left,
@@ -400,6 +408,23 @@ export class GameScreen extends Screen {
     this.enemySound('rocket');
   }
 
+  /** A beam straight down from `pos`, after a second's warning. It stays fixed to the ship. */
+  fireBeam(pos: Vec, bow: number): void {
+    if (this.deadTimer !== null) return;
+    this.shots.push(new Beam(pos, bow - pos.y));
+    this.enemySound('enemy_shoot');
+  }
+
+  /** Leviathan's core blows its heat off: it burns a plane that is this close. */
+  heatBurst(pos: Vec, range: number, damage: number): void {
+    if (this.deadTimer !== null) return;
+    this.effects.push(new Effect(IMG.blast_xl, pos.x, pos.y, 0.03));
+    this.particles.burst(pos.x, pos.y, C.ORANGE, 40, 330, 0.4);
+    this.addShake(6);
+    this.enemySound('explode_big');
+    if (this.player.pos.distSq(pos) < range ** 2) this.hitPlayer(damage);
+  }
+
   // ---------------------------------------------------------------- bomb ---
   private bomb(): void {
     const p = this.player;
@@ -478,13 +503,15 @@ export class GameScreen extends Screen {
     if (this.deadTimer !== null) return;
     const p = this.player;
     for (const shot of this.shots) {
-      if (shot.alive && touchingCore(p, shot) && this.hitPlayer(shot.damage)) {
-        shot.kill();
-        this.effects.push(new Effect(IMG.blast_s, shot.pos.x, shot.pos.y, 0.03));
+      if (shot.alive && !shot.harmless && touchingCore(p, shot) && this.hitPlayer(shot.damage)) {
+        const at = shot instanceof Beam ? p.pos : shot.pos;
+        if (shot instanceof Beam) shot.spent = true;
+        else shot.kill();
+        this.effects.push(new Effect(IMG.blast_s, at.x, at.y, 0.03));
       }
     }
     for (const enemy of [...this.enemies]) {
-      if (!enemy.alive || !touching(p, enemy)) continue;
+      if (!enemy.alive || enemy.ground || !touching(p, enemy)) continue;
       const result = this.hitPlayer(C.CONTACT_DAMAGE);
       if (result === null) continue;
       if (enemy.small) this.destroy(enemy);                 // small planes don't survive a collision
@@ -536,14 +563,15 @@ export class GameScreen extends Screen {
 
   private hurtEnemy(enemy: Enemy, amount: number): void {
     if (!enemy.alive || enemy.invulnerable) return;
-    if (enemy === this.boss) {
-      // The boss sheds a pickup for every 8% of its health you knock off.
-      const boss = this.boss;
-      boss.ringDamage += amount;
-      const step = boss.maxHp * 0.08;
-      while (boss.ringDamage >= step) {
-        boss.ringDamage -= step;
-        this.spawnRings(boss.pos.plus(rand(-40, 40), boss.rect.h / 2 - 20), 1);
+    const boss = this.boss, gun = enemy instanceof LeviathanPart;
+    if (boss && (gun || enemy === boss)) {
+      const dealt = Math.min(amount, enemy.hp);
+      if (gun) boss.hp -= dealt;          // guns share the ship's health bar
+      // The boss sheds a pickup for every so much damage.
+      boss.ringDamage += dealt;
+      while (boss.ringDamage >= boss.lootStep) {
+        boss.ringDamage -= boss.lootStep;
+        this.spawnRings(enemy.pos.plus(rand(-40, 40), enemy.rect.h / 2 - 20), 1);
       }
     }
     if (enemy.damage(amount)) {
@@ -567,7 +595,8 @@ export class GameScreen extends Screen {
       this.effects.push(new Effect(IMG.explosion, pos.x, pos.y + 30, 0.04, 0.15));
       this.addShake(8);
       this.hitstop = Math.max(this.hitstop, C.HITSTOP.gunship);
-      this.cancelShots(true);
+      if (enemy instanceof LeviathanPart) this.gunLost(enemy);
+      else this.cancelShots(true);
       assets.play('explode_big');
     } else {    // the boss goes up in a chain of blasts
       for (let i = 0; i < 9; i++) {
@@ -578,6 +607,7 @@ export class GameScreen extends Screen {
       this.flash = 0.3;
       this.hitstop = C.HITSTOP.boss;
       this.cancelShots(true);
+      if (this.boss instanceof Leviathan) this.hulks.push(new SinkingHull(this.boss.bow, this.boss.wrecks));
       this.boss = null;
       assets.play('explode_big');
       this.app.playMusic(C.STAGES[this.stage].music);
@@ -599,6 +629,8 @@ export class GameScreen extends Screen {
       this.drop(this.choosePowerup(), pos.plus(40, 0));
     } else if (this.kills === C.TUTORIAL_KILL) {
       this.drop('power', pos);            // the run's 10th kill always upgrades the gun
+    } else if (enemy instanceof LeviathanPart && this.underpowered && this.firstGunDown()) {
+      this.drop('power', pos);            // a weak gun would make the rest of the section drag
     } else if (enemy.guaranteed) {
       this.drop(enemy.guaranteed, pos);
     } else if (enemy.drop >= 1 || this.sinceDrop >= C.PITY_TIME || Math.random() < enemy.drop * this.mods.drops) {
@@ -606,20 +638,50 @@ export class GameScreen extends Screen {
     }
   }
 
-  /** The boss changed phase: its shots turn into rings and it drops a power-up. */
-  bossPhaseBreak(boss: Boss): void {
+  /** A gun on the full-screen boss blew up: leave a crater and cut off its beam. Other
+   *  shots stay, or every gun down would empty the screen. */
+  private gunLost(gun: LeviathanPart): void {
+    if (this.boss instanceof Leviathan) this.boss.wrecks |= 1 << gun.index;
+    if (gun.kind !== 'beam') return;
+    for (const shot of this.shots) if (shot instanceof Beam && shot.pos.x === gun.pos.x) shot.kill();
+  }
+
+  /** Was the gun that just blew up the first of its section? */
+  private firstGunDown(): boolean {
+    const left = this.enemies.filter((e) => e.alive && e instanceof LeviathanPart).length;
+    return this.boss instanceof Leviathan && left === C.LEVIATHAN.sections[this.boss.section].guns.length - 1;
+  }
+
+  /** A stage of a boss fight is over: its shots turn into rings and it drops a power-up. */
+  private bossPause(x: number, y: number, dropY: number): void {
     this.cancelShots(true);
-    this.spawnRings(boss.pos, Math.ceil(C.BOSS.phase_rings / 2));
+    this.spawnRings(new Vec(x, y), Math.ceil(C.BOSS.phase_rings / 2));
     for (let i = 0; i < 4; i++) {
-      this.effects.push(new Effect(IMG.explosion, boss.pos.x + rand(-45, 45), boss.pos.y + rand(-80, 80), 0.04, i * 0.12));
+      this.effects.push(new Effect(IMG.explosion, x + rand(-45, 45), y + rand(-80, 80), 0.04, i * 0.12));
     }
     this.hitstop = Math.max(this.hitstop, C.HITSTOP.phase);
     this.addShake(10);
     this.flash = 0.2;
-    const behind = this.player.weapon < (C.EXPECTED_LEVEL[this.wave] ?? C.MAX_WEAPON_LEVEL);
-    this.drop(behind ? 'power' : this.choosePowerup(), boss.pos.plus(0, boss.rect.h / 2));
-    this.banner = { title: `PHASE ${boss.phase}`, sub: `THE ${boss.name} FIGHTS HARDER`, color: C.ORANGE, left: 1.6 };
+    this.drop(this.underpowered ? 'power' : this.choosePowerup(), new Vec(x, dropY));
     assets.play('phase');
+  }
+
+  private sectionBanner(ship: Leviathan): void {
+    this.banner = { title: `SECTION ${ship.section + 1} OF ${C.LEVIATHAN.sections.length}`, sub: ship.sectionName, color: C.ORANGE, left: 2.6 };
+  }
+
+  /** Every gun of a section is down and the full-screen boss moves on. */
+  sectionCleared(ship: Leviathan, cleared: number): void {
+    this.bossPause(CX, C.LEVIATHAN.stop_y, C.LEVIATHAN.stop_y + 40);
+    if (C.LEVIATHAN.repair_after.includes(cleared)) this.drop('heal', new Vec(CX - 60, C.LEVIATHAN.stop_y + 40));
+    this.sectionBanner(ship);
+    site.progress(this, `Cleared section ${cleared} of the ${ship.name}, next is ${ship.sectionName.toLowerCase()}`);
+  }
+
+  /** The boss changed phase. */
+  bossPhaseBreak(boss: Boss): void {
+    this.bossPause(boss.pos.x, boss.pos.y, boss.pos.y + boss.rect.h / 2);
+    this.banner = { title: `PHASE ${boss.phase}`, sub: `THE ${boss.name} FIGHTS HARDER`, color: C.ORANGE, left: 1.6 };
     site.progress(this, `The boss ${boss.name} enters phase ${boss.phase}`);
   }
 
@@ -677,13 +739,17 @@ export class GameScreen extends Screen {
     this.popup(`${C.COINS_PER_BONUS} COINS`, C.HIGHLIGHT, p.pos.x, p.pos.y - 60);
   }
 
+  /** The gun is weaker than this wave is tuned for. */
+  private get underpowered(): boolean {
+    return this.player.weapon < (C.EXPECTED_LEVEL[this.wave] ?? C.MAX_WEAPON_LEVEL);
+  }
+
   /** Weighted random kind, nudged toward what the player needs right now. */
   private choosePowerup(): PowerKind {
     const p = this.player;
-    const expected = C.EXPECTED_LEVEL[this.wave] ?? C.MAX_WEAPON_LEVEL;
     const weights = POWER_KINDS.map((kind) => {
       let w = POWERUPS[kind].weight;
-      if (kind === 'power') w = p.weapon >= C.MAX_WEAPON_LEVEL ? 5 : p.weapon < expected ? 60 : 20;
+      if (kind === 'power') w = p.weapon >= C.MAX_WEAPON_LEVEL ? 5 : this.underpowered ? 60 : 20;
       else if (kind === 'heal') w *= p.health < 50 ? 2 : p.health >= 90 ? 0.25 : 1;
       else if (kind === 'energy') w *= p.energy < 40 ? 2.5 : p.energy >= 90 ? 0.2 : 1;
       else if (kind === 'shield' && p.shield > 4) w = 0;
@@ -773,6 +839,13 @@ export class GameScreen extends Screen {
       rand(r.top + r.h * 0.2, r.bottom - r.h * 0.2), 0.04));
   }
 
+  /** One of the explosions running along a sinking hull. */
+  blast(x: number, y: number, big: boolean): void {
+    this.effects.push(new Effect(big ? IMG.blast_l : IMG.explosion, x, y, 0.045));
+    this.addShake(big ? 9 : 4);
+    this.enemySound(big ? 'explode_big' : 'explode');
+  }
+
   private popup(text: string, color: C.RGB, x: number, y: number): void {
     this.popups.push({ text, color, x, y, left: 0.8 });
   }
@@ -808,6 +881,7 @@ export class GameScreen extends Screen {
     for (const s of [...this.shots]) s.update(dt, this.particles, target);
     for (const r of this.rings) r.update(dt, target);
     for (const u of this.powerups) u.update(dt, target);
+    for (const h of this.hulks) h.update(dt, this);
     for (const e of this.effects) e.update(dt);
     this.particles.update(dt);
     this.updateShockwave(dt);
@@ -818,6 +892,7 @@ export class GameScreen extends Screen {
     this.shots = alive(this.shots);
     this.rings = alive(this.rings);
     this.powerups = alive(this.powerups);
+    this.hulks = alive(this.hulks);
     this.effects = alive(this.effects);
 
     // The multiplier holds for a moment after each ring, then drains (not between waves).
@@ -864,15 +939,21 @@ export class GameScreen extends Screen {
     g.image(strip, ox, y - strip.h + oy);
     g.image(strip, ox, y + oy);
 
+    for (const h of this.hulks) h.draw(g, ox, oy);
+    if (this.boss instanceof Leviathan) this.drawShipBelow(g, this.boss, ox, oy);
     for (const ring of this.rings) g.image(ring.image, ring.rect.x + ox, ring.rect.y + oy);
     for (const u of this.powerups) g.image(u.image, u.rect.x + ox, u.rect.y + oy);
     for (const e of this.enemies) {
+      if (e.ground) continue;
       g.image(e.flash > 0 ? flashOf(e.image, e.size === 'boss') : e.image, e.rect.x + ox, e.rect.y + oy);
       if (e instanceof StageBoss) e.drawBays(g, ox, oy);
     }
     for (const b of this.bullets) g.image(b.image, b.rect.x + ox, b.rect.y + oy);
     for (const m of this.missiles) g.image(m.image, m.rect.x + ox, m.rect.y + oy);
-    for (const shot of this.shots) g.image(shot.image, shot.rect.x + ox, shot.rect.y + oy);
+    for (const shot of this.shots) {
+      if (shot instanceof Beam) shot.draw(g, ox, oy);
+      else g.image(shot.image, shot.rect.x + ox, shot.rect.y + oy);
+    }
 
     const p = this.player;
     if (this.deadTimer === null && p.visible) {
@@ -915,6 +996,24 @@ export class GameScreen extends Screen {
     if (this.flash > 0) g.fillRect(C.WHITE, 0, 0, C.WIDTH, C.HEIGHT, Math.min(1, this.flash * 600 / 255));
   }
 
+  /** The full-screen boss is far below: it goes under everything, with the plane's shadow on it. */
+  private drawShipBelow(g: Painter, ship: Leviathan, ox: number, oy: number): void {
+    ship.drawHull(g, ox, oy);
+    for (const e of this.enemies) {
+      if (e.ground && e.rect.overlaps(SCREEN)) g.image(e.flash > 0 ? flashOf(e.image, true) : e.image, e.rect.x + ox, e.rect.y + oy);
+    }
+    ship.drawVent(g, ox, oy);
+    g.alpha = 0.5;
+    for (const e of this.enemies) if (!e.ground) this.shadow(g, ship, e.image, e.pos, ox, oy);
+    if (this.deadTimer === null) this.shadow(g, ship, this.player.flightFrame, this.player.pos, ox, oy);
+    g.alpha = 1;
+  }
+
+  private shadow(g: Painter, ship: Leviathan, image: Tex, pos: Vec, ox: number, oy: number): void {
+    const x = pos.x + 24, y = pos.y + 32;
+    if (overHull(ship.bow, x, y)) g.imageCentered(shadowOf(image), x + ox, y + oy);
+  }
+
   private drawHud(g: Painter): void {
     const now = this.app.now;
     g.text(`SCORE ${this.score}`, C.TEXT_SMALL, C.WHITE, 10, 10, 'topleft');
@@ -935,12 +1034,15 @@ export class GameScreen extends Screen {
 
     const boss = this.boss;
     if (boss && boss.alive) {
-      const armoured = boss.invulnerable;
-      g.text(boss.name, C.TEXT_TINY, armoured ? C.GREY : C.RED, CX, 58);
+      const armoured = boss.shielded;
       const bar = new Rect(75, 68, 300, 8);
+      const onHull = boss instanceof Leviathan;       // red letters would be lost against its plating
+      if (onHull) g.fillRect(C.PANEL, bar.x - 5, 49, bar.w + 10, 32, 0.6);
+      g.text(boss.name, C.TEXT_TINY, armoured ? C.GREY : onHull ? C.WHITE : C.RED, CX, 58);
       g.fillRect([40, 40, 55], bar.x, bar.y, bar.w, bar.h);
       g.fillRect(C.WHITE, bar.x, bar.y, Math.round(bar.w * this.bossGhost / boss.maxHp), bar.h);
       g.fillRect(armoured ? C.DARK_GREY : C.RED, bar.x, bar.y, Math.round(bar.w * Math.max(0, boss.hp) / boss.maxHp), bar.h);
+      if (boss instanceof Leviathan) for (const at of boss.marks) g.fillRect(C.BLACK, bar.x + bar.w * at - 1, bar.y, 2, bar.h);
       g.strokeRect(C.WHITE, bar, 1);
     }
 

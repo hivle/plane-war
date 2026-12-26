@@ -35,6 +35,8 @@ const PICTURES: Record<string, string> = {
   boss2: 'sprites/boss2.png',
   boss3: 'sprites/boss3.png',
   ...Object.fromEntries([...Object.keys(C.BOSSES), 'dart', 'kite', 'swift'].map(k => [k, `sprites/${k}.png`])),
+  leviathan_parts: 'sprites/leviathan_parts.png',
+  leviathan_core: 'sprites/leviathan_core.png',
   ...Object.fromEntries(POWER_KINDS.map((k) => [`powerup_${k}`, `sprites/powerup_${k}.png`])),
 };
 
@@ -115,6 +117,9 @@ const BLAST_COLUMNS = [[9, 21], [43, 63], [81, 106], [119, 149], [156, 194], [19
   [274, 308], [316, 348], [357, 387], [398, 426], [439, 464], [483, 503]];
 const BLAST_TOP = 117, BLAST_HEIGHT = 40;
 
+// The nine 64 px cells of leviathan_parts.png, in order.
+const LEVIATHAN_CELLS = ['turret', 'dome', 'silo', 'silo_open', 'hangar', 'hangar_open', 'beam', 'beam_hot', 'wreck'] as const;
+
 interface Pictures {
   backgrounds: Tex[];             // one tall scrolling strip per stage
   previews: Tex[];                // a landscape slice of each stage's map, for the stage-select screen
@@ -129,9 +134,12 @@ interface Pictures {
   bullet_hit: Tex[];
   explosion: Tex[];
   drone: Tex[];
+  drone_lit: Tex[];               // off Leviathan's deck: brighter, with a light rim
+  drone_rise: Tex[];              // the same, coming up on the lift
   gunship: Tex[];
   patrol: Record<C.PatrolKey, Tex[]>;
-  boss: Record<C.BossKey, Tex[]>;
+  boss: Record<C.BossKey, Tex[]>;       // (Leviathan: its core, shutters closed to open)
+  leviathan: { hull: Tex; gun: Record<(typeof LEVIATHAN_CELLS)[number], Tex>; ruin: Tex; icon: Tex };
   rocket: Tex;
   missile: Tex;
   ring: Tex[];
@@ -178,6 +186,31 @@ function flightFrames(sheet: Tex, original: Tex): Pictures['flight'] {
   return frames;
 }
 
+/** A tiny smooth copy of a big dark picture, brightened and outlined so it still reads. */
+function shrunkIcon(src: Tex, height: number): Tex {
+  const { canvas, ctx } = blank(Math.round(src.w * (height - 2) / src.h), height - 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(src.canvas, 0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'lighter';       // added to itself: twice as bright
+  ctx.drawImage(canvas, 0, 0);
+  return outlined(tex(canvas), [190, 200, 220]);
+}
+
+/** The full-screen boss: its hull, guns and core are separate pictures. */
+function leviathanPictures(hull: Tex, parts: Tex): Pictures['leviathan'] {
+  const gun = Object.fromEntries(LEVIATHAN_CELLS.map((name, i) => [name, sub(parts, i * 64, 0, 64, 64)])) as Pictures['leviathan']['gun'];
+  // Help-page icon: the bow with its guns on, since the whole ship would be a thin line.
+  const { canvas, ctx } = blank(330, 420);
+  const cx = canvas.width / 2, bottom = canvas.height;
+  ctx.drawImage(hull.canvas, cx - hull.w / 2, bottom - hull.h);
+  const down = rotate(gun.turret, -90);
+  for (const [kind, x, y] of C.LEVIATHAN.sections[0].guns) {
+    ctx.drawImage((kind === 'turret' ? down : gun[kind]).canvas, cx + x - 32, bottom - y - 32);
+  }
+  return { hull, gun, ruin: scale(gun.wreck, 112, 112), icon: shrunkIcon(tex(canvas), 50) };
+}
+
 /** Prepare every picture. Call once, after the files have loaded. */
 export function buildPictures(scene: Phaser.Scene): void {
   useTextures(scene.textures);
@@ -222,6 +255,8 @@ export function buildPictures(scene: Phaser.Scene): void {
   // Everything cut from the enemy.png sheet.
   const sheet = file('enemy');
   IMG.drone = POD_RECTS.map((r) => fitWidth(rotate(part(sheet, r), -90), C.DRONE.width));
+  IMG.drone_lit = IMG.drone.map((f) => outlined(addColor(f, [100, 34, 6]), [255, 196, 120]));
+  IMG.drone_rise = [0.45, 0.6, 0.75, 0.9].map((k) => scale(IMG.drone_lit[0], IMG.drone_lit[0].w * k, IMG.drone_lit[0].h * k));
   const airship = AIRSHIP_RECTS.map((r) => rotate(part(sheet, r), 90));
   IMG.gunship = airship.map((f) => fitWidth(f, C.GUNSHIP.width));
   IMG.patrol = {
@@ -230,7 +265,12 @@ export function buildPictures(scene: Phaser.Scene): void {
     dart: [file('dart')], kite: [file('kite')], swift: [file('swift')],
   };
   IMG.boss = {} as Record<C.BossKey, Tex[]>;
-  for (const key of Object.keys(C.BOSSES) as C.BossKey[]) IMG.boss[key] = bossFrames(key, file(key));
+  for (const key of Object.keys(C.BOSSES) as C.BossKey[]) {
+    if (key !== 'leviathan') IMG.boss[key] = bossFrames(key, file(key));
+  }
+  const core = file('leviathan_core');
+  IMG.boss.leviathan = [0, 1, 2, 3].map((i) => sub(core, i * 96, 0, 96, 96));
+  IMG.leviathan = leviathanPictures(file('leviathan'), file('leviathan_parts'));
   IMG.rocket = scale(part(sheet, ROCKET_RECT), 27, 12);         // nose points right
   IMG.missile = addColor(IMG.rocket, [0, 70, 130]);             // your homing missiles: blue
   IMG.coin = coinFrames();

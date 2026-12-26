@@ -48,8 +48,8 @@ export class Painter {
 
   // ---------------------------------------------------------------- images ---
 
-  /** Draw a picture with its top-left corner at (x, y). */
-  image(t: Tex, x: number, y: number): void {
+  /** Draw a picture with its top-left corner at (x, y). `shade` below 1 darkens it. */
+  image(t: Tex, x: number, y: number, shade = 1): void {
     let img = this.images[this.imagesUsed];
     if (!img) {
       img = this.scene.add.image(0, 0, textureKey(t)).setOrigin(0, 0);
@@ -58,6 +58,8 @@ export class Painter {
       img.setTexture(textureKey(t));
     }
     this.imagesUsed++;
+    const v = Math.round(255 * shade);
+    img.setTint(hex([v, v, v]));
     this.layer = null;
     img.setPosition(Math.round(x), Math.round(y)).setAlpha(this.alpha).setDepth(this.depth++).setVisible(true);
   }

@@ -6,22 +6,23 @@
  *  picks the run up from there, paused.
  *
  *  A snapshot is plain JSON:
- *      {"v": 3, "screen": "menu" | "playing" | "paused" | "gameover",
+ *      {"v": 4, "screen": "menu" | "playing" | "paused" | "gameover",
  *       "run": {difficulty, startStage, game: {score, wave, timers...}, plan, banner,
  *               shockwave, player: {...},
- *               enemies / bullets / missiles / shots / rings / powerups:
+ *               enemies / bullets / missiles / shots / rings / powerups / hulks:
  *                   [{type, ...the object's own numbers}]}}
  *  "run" is only there during a run. Explosions, sparks and score pop-ups are not
  *  saved: they are over in a moment. */
 import type { App } from './app';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
-import { BOSSES, PATROLS, type BossKey, type PatrolKey, type Difficulty, WEAPON_PATTERNS } from './config';
+import { BOSSES, LEVIATHAN, PATROLS, type PatrolKey, type Difficulty, WEAPON_PATTERNS } from './config';
 import {
-  Ace, Anim, Boss, Bullet, Patrol, StageBoss, Drone, type Enemy, EnemyShot, type Entity, Fighter, Fireball, Gunship,
+  Ace, Anim, Boss, Bullet, Patrol, StageBoss, Drone, type Enemy, EnemyShot, type Entity, Fighter, Fireball, type FlyerKey, Gunship,
   Missile, PatternShot, PowerUp, Ring, Rocket,
 } from './entities';
 import { GameScreen } from './game';
 import { Vec, headingImage } from './gfx';
+import { Beam, GUN_COUNT, Leviathan, LeviathanPart, SinkingHull } from './leviathan';
 import { GameOver } from './screens';
 import { MILESTONE } from './site';
 
@@ -29,7 +30,7 @@ const LIVE_KEY = 'plane-war-live';
 const RESUME_KEY = 'resume:';       // + the page's path; the site stores Date.now() there
 const RESUME_WINDOW_MS = 60_000;    // a resume note older than this is ignored
 const SAVE_EVERY = 1.0;             // seconds between snapshots
-const VERSION = 3; // New boss and patrol constructors.
+const VERSION = 4;                  // a seventh stage: old wave numbers mean other stages
 
 type Data = Record<string, unknown>;
 type Fields = Record<string, unknown>;
@@ -38,7 +39,7 @@ type Fields = Record<string, unknown>;
 const GAME_FIELDS = ['score', 'kills', 'coinsCollected', 'lootIndex', 'shotsFired', 'shotsHit', 'multiplier', 'bestMultiplier',
   'multHold', 'ringStep', 'ringStepTimer', 'timeAlive', 'fireTimer', 'missileTimer', 'bombLockout', 'bgY', 'bgIndex',
   'fade', 'wave', 'waveTime', 'breakTimer', 'sinceDrop', 'bossGhost', 'deadTimer'];
-const GROUPS = ['enemies', 'bullets', 'missiles', 'shots', 'rings', 'powerups'];
+const GROUPS = ['enemies', 'bullets', 'missiles', 'shots', 'rings', 'powerups', 'hulks'];
 
 const vec = (v: unknown): Vec => {
   const [x, y] = v as number[];
@@ -46,21 +47,32 @@ const vec = (v: unknown): Vec => {
   return new Vec(x, y);
 };
 
+const isIndex = (v: unknown, count: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < count;
+
 // Each kind of object: its name in a snapshot, its class, and how to make a blank one
 // (load() then fills in the saved values). More specific classes come first.
 const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => Entity][] = [
   ['Fighter', Fighter, () => new Fighter(0, 1, false)],
   ['Ace', Ace, () => new Ace(1, true)],
-  ['Drone', Drone, () => new Drone(0, 0, 1, 0)],
+  ['Drone', Drone, (d) => new Drone(0, 0, 1, 0, d.lit === true)],
   ['Gunship', Gunship, () => new Gunship(0, 1)],
   ['Patrol', Patrol, (d) => {
     if (!Object.prototype.hasOwnProperty.call(PATROLS, String(d.kind))) throw new Error('bad patrol');
     return new Patrol(d.kind as PatrolKey, 0, 1);
   }],
   ['StageBoss', StageBoss, (d) => {
-    if (!Object.prototype.hasOwnProperty.call(BOSSES, String(d.key))) throw new Error('bad boss');
-    return new StageBoss(d.key as BossKey, 1);
+    if (!Object.prototype.hasOwnProperty.call(BOSSES, String(d.key)) || d.key === 'leviathan') throw new Error('bad boss');
+    return new StageBoss(d.key as FlyerKey, 1);
   }],
+  ['Leviathan', Leviathan, (d) => {
+    if (!isIndex(d.section, LEVIATHAN.sections.length)) throw new Error('bad section');
+    return new Leviathan(1);
+  }],
+  ['LeviathanPart', LeviathanPart, (d) => {
+    if (!isIndex(d.index, GUN_COUNT)) throw new Error('bad gun');
+    return new LeviathanPart(d.index, 1);
+  }],
+  ['SinkingHull', SinkingHull, () => new SinkingHull(0, 0)],
   // a bolt's picture is turned to its flight angle (0 = straight up)
   ['Bullet', Bullet, (d) => {
     const v = vec(d.vel);
@@ -75,6 +87,7 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
     if (d.kind !== 'blade' && d.kind !== 'shard' && d.kind !== 'ember') throw new Error('bad shot');
     return new PatternShot(new Vec(), vec(d.vel), d.kind);
   }],
+  ['Beam', Beam, () => new Beam(new Vec())],
   ['EnemyShot', EnemyShot, () => new EnemyShot(new Vec(), new Vec(), 0)],
   ['Ring', Ring, (d) => new Ring(new Vec(), false, d.coin === true)],
   ['PowerUp', PowerUp, (d) => {
@@ -127,6 +140,7 @@ function load<T extends Entity>(obj: T, data: Data): T {
   const anim = (fields.anim ?? fields.spin) as Anim | null | undefined;
   if (anim instanceof Anim) obj.setImage(anim.frames[anim.index]);
   else if (obj instanceof Missile) obj.setImage(headingImage(IMG.missile, obj.vel));
+  else if (obj instanceof LeviathanPart) obj.pose();
   else obj.sync();
   return obj;
 }

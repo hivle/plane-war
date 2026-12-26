@@ -124,6 +124,53 @@ export const BOSS_FIREBALLS = {
 };
 export const FIREBALL_SPIN_TIME = 0.09;   // seconds per frame of a fireball's swirl
 
+// --- Leviathan ----------------------------------------------------------------------
+// The stage 7 boss: a warship wider than the screen that scrolls down under the plane and
+// stops at five sections. Positions are measured on the hull picture (490 x 2600): x from
+// its centre line, y up from the tip of the bow, so they must match the mounts painted there.
+export type GunKind = 'turret' | 'dome' | 'silo' | 'hangar' | 'beam';
+export const LEVIATHAN = {
+  hull_w: 490, hull_h: 2600,
+  core_y: 2340,                       // where the reactor core sits
+  core_hp: 2100,
+  stop_y: 230,                        // screen height a section's middle stops at
+  speed: 170, creep: 45,              // travel between sections (px/s), and the slow start and stop of it
+  bob: 10,                            // px it rocks up and down while it holds a section
+  haste: 0.45,                        // the last guns of a section fire up to this much faster
+  loot_every: 150,                    // a ring or coin for this much damage
+  score: 60000,
+  hold_fire: 80,                      // guns don't fire at a plane this close: there would be no time to dodge
+  // hit points, score, seconds between attacks
+  guns: {
+    turret: { hp: 225, score: 800, every: 3.0 },
+    dome: { hp: 270, score: 1000, every: 2.6 },
+    silo: { hp: 250, score: 1000, every: 5.2 },
+    hangar: { hp: 290, score: 1200, every: 3.3 },
+    beam: { hp: 310, score: 1500, every: 2.7 },      // (the projectors take turns, see leviathan.ts)
+  } satisfies Record<GunKind, { hp: number; score: number; every: number }>,
+  gun_drop: 0.22,                     // power-up chance per gun, besides one for every cleared section
+  repair_after: [2, 4],               // clearing these sections also drops a REPAIR
+  door_warn: 0.6, door_hold: 0.5,     // silos and hangars open, wait, launch, and shut again
+  lift_time: 0.4,                     // drones ride up out of the open hangar for this long
+  silo_homing: 0.9,                   // seconds a silo's rocket steers for
+  beam_warn: 1.0, beam_fire: 1.0, beam_width: 34, beam_damage: 20,
+  shutters_open: 7, shutters_shut: 1.8, shutter_time: 0.5,      // the core hides now and then
+  vent_warn: 0.9, vent_range: 105, vent_damage: 20,    // it burns off a plane that hugs it, after a warning
+  sink_time: 6.0,                     // the wreck falls away; also the break before the next stage
+  sections: [
+    { name: 'BOW GUNS', stop: 300, guns: [['turret', -95, 270], ['turret', 95, 270], ['dome', 0, 390]] },
+    { name: 'BROADSIDE', stop: 820, guns: [['turret', -160, 750], ['turret', 160, 750],
+      ['silo', -70, 860], ['silo', 70, 860], ['turret', 0, 930]] },
+    { name: 'FLIGHT DECK', stop: 1340, guns: [['hangar', -115, 1350], ['hangar', 115, 1350], ['dome', 0, 1270], ['turret', 0, 1420]] },
+    { name: 'BEAM BATTERY', stop: 1860, guns: [['beam', -140, 1870], ['beam', 140, 1870], ['beam', 0, 1930],
+      ['turret', -70, 1800], ['turret', 70, 1800]] },
+    { name: 'REACTOR', stop: 2330, guns: [] },
+  ] as { name: string; stop: number; guns: [GunKind, number, number][] }[],
+};
+/** Every gun and the core: the whole fight on one health bar. `k` is the difficulty's multiplier. */
+export const leviathanHp = (k = 1): number => LEVIATHAN.sections.flatMap((s) => s.guns)
+  .reduce((sum, [kind]) => sum + Math.round(LEVIATHAN.guns[kind].hp * k), Math.round(LEVIATHAN.core_hp * k));
+
 export const BOSSES = {
   rotor:    { name: 'ROTOR', hp: 680, about: 'TWIN FANS AND ROCKET PAIRS' },
   manta:    { name: 'MANTA', hp: 980, about: 'CROSSING SHOTS FROM BOTH WINGS' },
@@ -131,6 +178,7 @@ export const BOSSES = {
   blizzard: { name: 'BLIZZARD', hp: 1280, about: 'FIND THE GAP IN THE ICE WALL' },
   furnace:  { name: 'FURNACE', hp: 1400, about: 'RING BURSTS AND DRONE ESCORTS' },
   phoenix:  { name: 'PHOENIX', hp: 1580, about: 'SWEEPS AND HOMING ROCKETS' },
+  leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
 };
 export type BossKey = keyof typeof BOSSES;
 
@@ -152,6 +200,7 @@ export const STAGES: { name: string; background: string; music: MusicTrack; boss
   { name: 'FROST PASS', background: 'backgrounds/ice.webp', music: 'stage2', boss: 'blizzard', patrol: ['swift', 'dreadnought', 'kite'] },
   { name: 'ASH RIDGE', background: 'backgrounds/lava.webp', music: 'stage3', boss: 'furnace', patrol: ['dart', 'carrier', 'warlord'] },
   { name: 'LOST VALLEY', background: 'backgrounds/jungle.webp', music: 'game', boss: 'phoenix', patrol: ['kite', 'warlord', 'swift', 'carrier', 'dart', 'dreadnought'] },
+  { name: 'STRATOSPHERE', background: 'backgrounds/sky.webp', music: 'stage3', boss: 'leviathan', patrol: ['swift', 'dreadnought', 'dart', 'warlord', 'kite', 'carrier'] },
 ];
 export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
 export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed

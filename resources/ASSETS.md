@@ -31,14 +31,22 @@ only fill in things that had no art before; none of them replace an original.
 | `sprites/shield.png` | 72 x 76 | Shield bubble around the player |
 | `sprites/boss2.png` | 130 wide | Stage 2 boss, **Carrier** |
 | `sprites/boss3.png` | 130 wide | Stage 3 boss, **Warlord** |
+| `sprites/leviathan.png` | 490 x 2600 | Hull of the stage 7 boss, **Leviathan**: bow at the bottom, engines at the top, bare mounts where the guns go |
+| `sprites/leviathan_parts.png` | 576 x 64 | Leviathan's guns, nine 64 x 64 cells in a row: turret (barrel pointing right), dome, silo closed and open, hangar closed and open, beam projector idle and charging, wreck |
+| `sprites/leviathan_core.png` | 384 x 96 | Leviathan's reactor core, four 96 x 96 cells: shutters closed, half open, open, open and brighter |
 | `background.jpg` | 450 x 700 | Stage 1 map, Desert Canyon |
 | `backgrounds/reef.webp` | 450 x 700 | Stage 2 map, Coastline |
 | `backgrounds/harbor.webp` | 450 x 700 | Stage 3 map, Night Front |
 | `backgrounds/ice.webp` | 450 x 700 | Stage 4 map, Frost Pass |
 | `backgrounds/lava.webp` | 450 x 700 | Stage 5 map, Ash Ridge |
 | `backgrounds/jungle.webp` | 450 x 700 | Stage 6 map, Lost Valley |
+| `backgrounds/sky.webp` | 450 x 700 | Stage 7 map, Stratosphere |
 | `menupicture.jpg` | 450 x 700 | Menu background |
 | `Fonts/ka1.ttf` | | Pixel font (crisp at sizes 10, 16, 20, 30 and 40 only) |
+
+The three Leviathan pictures are the exception to the any-size rule: they are used
+at exactly these sizes, and the guns sit on the mounts painted on the hull. Their
+positions are in `LEVIATHAN` in `src/config.ts`, so change both together.
 
 Background images are mirrored top-to-bottom while scrolling, so they never
 show a seam. A 450 x 1400 strip that already loops gives the most variety.
@@ -49,9 +57,9 @@ pick-ups should avoid those colours.
 
 | File | Plays during |
 | --- | --- |
-| `stage1.ogg` | Stage 1 theme: the menus and Desert Canyon |
-| `stage2.ogg` | Stage 2 |
-| `stage3.ogg` | Stage 3 |
+| `stage1.ogg` | Stage 1 theme: the menus, Desert Canyon and Lost Valley |
+| `stage2.ogg` | Stages 2 and 4 |
+| `stage3.ogg` | Stages 3, 5 and 7 |
 | `boss.ogg` | Boss fights |
 
 The tracks are balanced to the same loudness by `MUSIC_GAIN` in

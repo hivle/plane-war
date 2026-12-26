@@ -100,6 +100,7 @@ export interface Tex {
   masks?: Map<number, Mask>;      // by opacity threshold
   flash?: Tex;                    // hit-flash copy, made the first time it is needed
   bossFlash?: Tex;
+  shadow?: Tex;
   rotations?: Map<number, Tex>;
 }
 
@@ -347,3 +348,6 @@ export function flashOf(t: Tex, boss: boolean): Tex {
   if (boss) return (t.bossFlash ??= addColor(t, [90, 90, 90]));
   return (t.flash ??= tint(t, [255, 255, 255]));
 }
+
+/** Black silhouette, drawn see-through as the plane's shadow. */
+export const shadowOf = (t: Tex): Tex => (t.shadow ??= tint(t, [0, 0, 0]));
