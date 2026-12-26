@@ -9,7 +9,7 @@ import { Ace, Drone, type Enemy, Fighter, Flagship, Gunship, Patrol } from './en
 import { touching } from './entity';
 import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round, shadowOf, type Tex } from './gfx';
 import { HudFade, drawHud } from './hud';
-import { Beam, Leviathan, LeviathanPart, SinkingHull, overHull } from './leviathan';
+import { Beam, Leviathan, SinkingHull, overHull } from './leviathan';
 import type { Painter } from './painter';
 import { POWERUPS, PowerUp, Ring } from './pickups';
 import { type HitResult, Player, touchingCore } from './player';
@@ -17,6 +17,7 @@ import { GameOver, PauseMenu } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, type Swirl } from './shots';
 import * as site from './site';
 import type { GameEvent } from './ui';
+import { type Hulk, ShipGun, Warship } from './warship';
 import { type Plan, type SpawnKind, buildWave } from './waves';
 
 const SCREEN = new Rect(0, 0, C.WIDTH, C.HEIGHT);
@@ -37,7 +38,7 @@ export class GameScreen extends Screen {
   private turn: { enemy: Enemy; from: Vec; dt: number } | null = null;     // who is moving and firing now, and where it was
   private rings: Ring[] = [];
   private powerups: PowerUp[] = [];
-  private hulks: SinkingHull[] = [];        // the full-screen boss going down
+  private hulks: Hulk[] = [];               // a boss made of parts, going down
   private effects: Effect[] = [];
   private particles = new Particles();
   private popups: Popup[] = [];
@@ -284,7 +285,7 @@ export class GameScreen extends Screen {
     if (!this.plan.length && !this.enemies.length) {
       const bonus = round(250 * this.wave * this.mods.score);
       this.score += bonus;
-      const left = this.hulks.length ? C.LEVIATHAN.sink_time : C.WAVE_BREAK + (this.bossWave ? 1.5 : 0);
+      const left = this.hulks.length ? this.hulks[0].lasts : C.WAVE_BREAK + (this.bossWave ? 1.5 : 0);
       this.banner = {
         title: this.bossWave ? 'BOSS DOWN' : 'WAVE CLEAR', sub: `BONUS ${bonus}`,
         color: this.bossWave ? C.HIGHLIGHT : C.GREEN, left,
@@ -585,7 +586,7 @@ export class GameScreen extends Screen {
 
   private hurtEnemy(enemy: Enemy, amount: number): void {
     if (!enemy.alive || enemy.invulnerable) return;
-    const boss = this.boss, gun = enemy instanceof LeviathanPart;
+    const boss = this.boss, gun = enemy instanceof ShipGun;
     if (boss && (gun || enemy === boss)) {
       const dealt = Math.min(amount, enemy.hp);
       if (gun) boss.hp -= dealt;          // guns share the ship's health bar
@@ -614,7 +615,7 @@ export class GameScreen extends Screen {
     this.reward(enemy, pos);
   }
 
-  /** An ordinary enemy, or a gun of the full-screen boss, blows up. */
+  /** An ordinary enemy, or a gun of a boss made of parts, blows up. */
   private explode(enemy: Enemy, pos: Vec): void {
     if (enemy.size === 'small') {
       this.effects.push(new Effect(IMG.explosion, pos.x, pos.y, 0.035));
@@ -627,7 +628,7 @@ export class GameScreen extends Screen {
     this.effects.push(new Effect(IMG.explosion, pos.x, pos.y + 30, 0.04, 0.15));
     this.addShake(8);
     this.hitstop = Math.max(this.hitstop, C.HITSTOP.gunship);
-    if (enemy instanceof LeviathanPart) this.gunLost(enemy);
+    if (enemy instanceof ShipGun) this.gunLost(enemy);
     else this.cancelShots(true);
     assets.play('explode_big');
   }
@@ -665,7 +666,7 @@ export class GameScreen extends Screen {
       this.drop(this.choosePowerup(), pos.plus(40, 0));
     } else if (this.kills === C.TUTORIAL_KILL) {
       this.drop('power', pos);            // the run's 10th kill always upgrades the gun
-    } else if (enemy instanceof LeviathanPart && this.underpowered && this.firstGunDown()) {
+    } else if (enemy instanceof ShipGun && this.underpowered && this.firstGunDown()) {
       this.drop('power', pos);            // a weak gun would make the rest of the section drag
     } else if (enemy instanceof Ace && this.underpowered) {
       this.drop('power', pos);
@@ -674,18 +675,17 @@ export class GameScreen extends Screen {
     }
   }
 
-  /** A gun on the full-screen boss blew up: leave a crater and cut off its beam. Other
-   *  shots stay, or every gun down would empty the screen. */
-  private gunLost(gun: LeviathanPart): void {
-    if (this.boss instanceof Leviathan) this.boss.wrecks |= 1 << gun.index;
-    if (gun.kind !== 'beam') return;
+  /** A gun on a boss's hull blew up: leave a crater and cut off its beam. Other shots stay,
+   *  or every gun down would empty the screen. */
+  private gunLost(gun: ShipGun): void {
+    if (this.boss instanceof Warship) this.boss.wrecks |= 1 << gun.index;
     for (const shot of this.shots) if (shot instanceof Beam && shot.pos.x === gun.pos.x) shot.kill();
   }
 
-  /** Was the gun that just blew up the first of its section? */
+  /** Was the gun that just blew up the first of its battery? */
   private firstGunDown(): boolean {
-    const left = this.enemies.filter((e) => e.alive && e instanceof LeviathanPart).length;
-    return this.boss instanceof Leviathan && left === C.LEVIATHAN.sections[this.boss.section].guns.length - 1;
+    const left = this.enemies.filter((e) => e.alive && e instanceof ShipGun).length;
+    return this.boss instanceof Warship && left === this.boss.battery - 1;
   }
 
   /** A stage of a boss fight is over: its shots turn into rings and it drops a power-up. */

@@ -1,23 +1,18 @@
 /** Leviathan, the stage 7 boss: a warship wider than the screen and almost four screens
  *  long. The plane flies over it, so the hull never blocks or hurts it. The ship slides
  *  down the screen bow first and stops at five sections; with a section's guns gone it
- *  moves on to the next, and the last one is the reactor core.
- *
- *  The Boss object itself is the core. Its hp is the whole fight: damage to a gun comes
- *  off it too (see hurtEnemy in game.ts), so what is left at the end is the core's own.
- *  Guns find the ship through game.boss, because a saved run holds only plain values. */
+ *  moves on to the next, and the last one is the reactor core. How such a ship is put
+ *  together is in warship.ts. */
 import * as assets from './assets';
 import { IMG } from './assets';
-import { Boss } from './bosses';
 import * as C from './config';
 import type { Particles } from './effects';
-import { Enemy } from './enemies';
-import { Entity } from './entity';
 import type { GameScreen } from './game';
 import { Mask, Rect, Vec, clamp, maskOf, rand, rotated } from './gfx';
 import type { Painter } from './painter';
 import type { Player } from './player';
-import { EnemyShot, turnTo } from './shots';
+import { EnemyShot } from './shots';
+import { Hulk, ShipGun, Warship } from './warship';
 
 const L = C.LEVIATHAN;
 const CX = C.WIDTH / 2;
@@ -51,15 +46,12 @@ function drawShip(g: Painter, bow: number, wrecks: number, ox: number, oy: numbe
 
 // ---------------------------------------------------------------------- ship ---
 
-export class Leviathan extends Boss {
+export class Leviathan extends Warship {
   section = 0;
   moving = true;                    // sliding to the next section: no attacks, a breather
-  wrecks = 0;                       // one bit for each destroyed gun
-  tempo = 1;                        // how fast this section's guns work; rises as they are lost
   private place = 0;                // screen y of the bow tip, before the bob
   private rock = 0;                 // strength of the bob, 0-1, so it starts and stops gently
   private time = 0;
-  private open = 0;                 // the core's shutters: 0 shut, 1 open
   private volley = 0;
   private beat = 0;                 // place in BEAM_ORDER
   private throws = 0;               // how many times the core's second attack has come
@@ -82,6 +74,18 @@ export class Leviathan extends Boss {
     return L.sections[this.section].name;
   }
 
+  get battery(): number {
+    return L.sections[this.section].guns.length;
+  }
+
+  get resting(): boolean {
+    return this.moving;
+  }
+
+  mount(index: number): Vec {
+    return new Vec(CX + GUNS[index].x, this.bow - GUNS[index].y);
+  }
+
   get invulnerable(): boolean {
     return this.section < LAST || this.moving || this.open < 1;
   }
@@ -101,7 +105,6 @@ export class Leviathan extends Boss {
     return left > 0.66 ? 1 : left > 0.33 ? 2 : 3;
   }
 
-  /** Health left (0-1) as each section ends, for the marks on the health bar. */
   get marks(): number[] {
     let left = this.maxHp;
     return L.sections.slice(0, LAST).map((section) => {
@@ -112,7 +115,7 @@ export class Leviathan extends Boss {
 
   /** The guns of the section it is heading for. */
   guns(): LeviathanPart[] {
-    return GUNS.flatMap((gun, i) => (gun.section === this.section ? [new LeviathanPart(i, this.scale, this.bow)] : []));
+    return GUNS.flatMap((gun, i) => (gun.section === this.section ? [new LeviathanPart(i, this.scale, this.mount(i))] : []));
   }
 
   private settle(): void {
@@ -129,11 +132,8 @@ export class Leviathan extends Boss {
     this.settle();
     for (const shot of game.shots) if (shot instanceof Beam) shot.ride(this.bow);
 
-    const wanted = this.section === LAST && !this.moving && this.breakTimer <= 0 ? 1 : 0;
-    const step = dt / L.shutter_time;
-    this.open = clamp(this.open + clamp(wanted - this.open, -step, step), 0, 1);
-    this.anim.index = this.open <= 0.1 ? 0 : this.open < 1 ? 1 : Math.floor(this.time * 5) % 2 ? 3 : 2;
-    this.setImage(this.anim.frames[this.anim.index]);
+    const wanted = this.section === LAST && !this.moving && this.breakTimer <= 0;
+    this.slideShutters(dt, wanted, L.shutter_time, this.time);
   }
 
   private travel(dt: number): void {
@@ -150,7 +150,7 @@ export class Leviathan extends Boss {
 
   private holdSection(dt: number, game: GameScreen): void {
     this.rock = Math.min(1, this.rock + dt * 0.7);
-    const guns = game.enemies.filter((e): e is LeviathanPart => e instanceof LeviathanPart && e.alive);
+    const guns = this.gunsLeft(game, L.haste) as LeviathanPart[];
     if (!guns.length) {
       this.section += 1;
       this.moving = this.entering = true;
@@ -161,7 +161,7 @@ export class Leviathan extends Boss {
     const beams = guns.filter((gun) => gun.kind === 'beam');
     // One projector alone keeps calm: the only place to shoot it from is right in its beam.
     const alone = beams.length === 1;
-    this.tempo = alone && guns.length === 1 ? 1 : 1 + L.haste * (1 - guns.length / L.sections[this.section].guns.length);
+    if (alone && guns.length === 1) this.tempo = 1;
     if (!beams.length) return;
     this.timers.beam -= alone ? dt : dt * this.tempo;
     if (this.timers.beam > 0) return;
@@ -259,24 +259,16 @@ export class Leviathan extends Boss {
 
 // ---------------------------------------------------------------------- guns ---
 
-/** One gun on the hull. It rides along with the ship and has its own hit points. */
-export class LeviathanPart extends Enemy {
-  private cooldown: number;
-  private busy = 0;                 // seconds left with the doors open or the beam on
-  private loaded = false;           // the open silo or hangar has yet to launch
-  private aim = 90;                 // where a turret points, in degrees (90 = down)
-  private volley = 0;
+/** One of its guns. */
+export class LeviathanPart extends ShipGun {
   private spiral = 0;               // steps left of a dome's spiral
 
-  constructor(readonly index: number, scale: number, bow = 0) {
-    const gun = GUNS[index];
-    super(IMG.leviathan.gun[gun.kind], CX + gun.x, bow - gun.y, Math.round(L.guns[gun.kind].hp * scale));
-    this.score = L.guns[gun.kind].score;
-    this.rings = 4;
+  constructor(index: number, scale: number, at = new Vec()) {
+    const { kind, slot } = GUNS[index], { hp, score } = L.guns[kind];
+    // The first attacks are spread out, so a section's guns never fire as one.
+    super(index, IMG.leviathan.gun[kind], at, Math.round(hp * scale), score, 0.7 + slot * 0.6);
     this.drop = L.gun_drop;
-    this.size = 'large';
     this.ground = true;
-    this.cooldown = 0.7 + gun.slot * 0.6;      // so a section's guns never fire as one
     this.pose();
   }
 
@@ -289,45 +281,26 @@ export class LeviathanPart extends Enemy {
     return this.pos.y < 20;
   }
 
-  update(dt: number, game: GameScreen): void {
-    const ship = game.boss;
-    if (!(ship instanceof Leviathan)) {
-      this.kill();
-      return;
-    }
-    this.tickFlash(dt);
-    const gun = GUNS[this.index];
-    this.pos.set(CX + gun.x, ship.bow - gun.y);
-    if (gun.kind === 'turret') {
-      const want = game.player.pos.minus(this.pos).angle();
-      this.aim += clamp(turnTo(want, this.aim), -150 * dt, 150 * dt);
-    }
-    if (!this.invulnerable) this.smoulder(dt, game, 0.45);
-    this.busy = Math.max(0, this.busy - dt);
-    if (!ship.moving) this.act(dt * ship.tempo, game);
-    this.pose();
+  protected get turns(): boolean {
+    return this.kind === 'turret';
   }
 
-  private act(dt: number, game: GameScreen): void {
+  protected act(dt: number, game: GameScreen): void {
     const kind = this.kind;
     if (kind === 'beam') return;                    // the ship gives the order, see holdSection()
-    if (this.loaded && this.busy <= L.door_hold) {
-      this.loaded = false;
-      this.launch(game);
-    }
+    this.tendDoors(L.door_hold, game);
     this.cooldown -= dt;
     if (this.cooldown > 0) return;
     const every = L.guns[kind].every * rand(0.9, 1.1);
     if (kind === 'silo' || kind === 'hangar') {
       this.cooldown = every;
-      this.busy = L.door_warn + L.door_hold;
-      this.loaded = true;
+      this.openDoors(L.door_warn, L.door_hold);
     } else if (game.player.pos.distSq(this.pos) < L.hold_fire ** 2) {
       this.cooldown = 0.3;
     } else if (kind === 'turret') {
       this.cooldown = every;
-      if (this.volley++ % 3 === 1) game.lobFireballs(this.pos.plus(...this.barrel()), 3, 28);
-      else game.fireOrbs(this.pos.plus(...this.barrel()), 3, 15, true);
+      if (this.volley++ % 3 === 1) game.lobFireballs(this.muzzle(24), 3, 28);
+      else game.fireOrbs(this.muzzle(24), 3, 15, true);
     } else if (this.spiral > 0) {
       this.spiral -= 1;
       this.cooldown = this.spiral ? 0.17 : every * 0.8;
@@ -342,12 +315,7 @@ export class LeviathanPart extends Enemy {
     }
   }
 
-  private barrel(): [number, number] {
-    const tip = Vec.polar(24, this.aim);
-    return [tip.x, tip.y];
-  }
-
-  private launch(game: GameScreen): void {
+  protected launch(game: GameScreen): void {
     if (this.kind === 'silo') {
       game.fireRocket(this.pos, L.silo_homing);
       return;
@@ -364,7 +332,6 @@ export class LeviathanPart extends Enemy {
     game.fireBeam(this.pos.plus(0, 8), bow);
   }
 
-  /** The picture for what it is doing now. */
   pose(): void {
     const { kind } = this, art = IMG.leviathan.gun;
     this.setImage(kind === 'turret' ? rotated(art.turret, -this.aim)
@@ -449,13 +416,17 @@ export class Beam extends EnemyShot {
 // ---------------------------------------------------------------------- wreck ---
 
 /** The ship after its core blows: explosions run along the hull while it falls away. */
-export class SinkingHull extends Entity {
+export class SinkingHull extends Hulk {
   private age = 0;
   private blastTimer = 0;
   private blasts = 0;
 
   constructor(private bow: number, private wrecks: number) {
     super(IMG.leviathan.ruin, CX, bow - L.core_y);
+  }
+
+  get lasts(): number {
+    return L.sink_time;
   }
 
   sync(): void {

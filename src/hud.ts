@@ -4,10 +4,10 @@ import { IMG, type PowerKind } from './assets';
 import * as C from './config';
 import type { GameScreen } from './game';
 import { Rect, clamp } from './gfx';
-import { Leviathan } from './leviathan';
 import type { Painter } from './painter';
 import { POWERUPS } from './pickups';
 import type { Player } from './player';
+import { Warship } from './warship';
 
 const CX = C.WIDTH / 2;
 // One box for the whole console (HP, energy, power and bombs), so it fades as a single
@@ -53,7 +53,7 @@ export function drawHud(g: Painter, game: GameScreen): void {
     g.fillRect([40, 40, 55], bar.x, bar.y, bar.w, bar.h);
     g.fillRect(C.WHITE, bar.x, bar.y, Math.round(bar.w * game.bossGhost / boss.maxHp), bar.h);
     g.fillRect(armoured ? C.DARK_GREY : C.RED, bar.x, bar.y, Math.round(bar.w * Math.max(0, boss.hp) / boss.maxHp), bar.h);
-    if (boss instanceof Leviathan) for (const at of boss.marks) g.fillRect(C.BLACK, bar.x + bar.w * at - 1, bar.y, 2, bar.h);
+    if (boss instanceof Warship) for (const at of boss.marks) g.fillRect(C.BLACK, bar.x + bar.w * at - 1, bar.y, 2, bar.h);
     g.strokeRect(C.WHITE, bar, 1);
   }
 

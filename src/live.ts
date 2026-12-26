@@ -26,6 +26,7 @@ import { PowerUp, Ring } from './pickups';
 import { GameOver } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
 import { MILESTONE } from './site';
+import { ShipGun } from './warship';
 import { isSpawnKind } from './waves';
 
 const LIVE_KEY = 'plane-war-live';
@@ -146,7 +147,7 @@ function load<T extends Entity>(obj: T, data: Data): T {
   const anim = (fields.anim ?? fields.spin) as Anim | null | undefined;
   if (anim instanceof Anim) obj.setImage(anim.frames[anim.index]);
   else if (obj instanceof Missile) obj.setImage(headingImage(IMG.missile, obj.vel));
-  else if (obj instanceof LeviathanPart || obj instanceof Gunship) obj.pose();
+  else if (obj instanceof ShipGun || obj instanceof Gunship) obj.pose();
   else obj.sync();
   return obj;
 }

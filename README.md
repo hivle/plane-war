@@ -150,6 +150,7 @@ src/
   shots.ts        # Everything that is fired, by the player and by enemies
   enemies.ts      # The ordinary enemies
   bosses.ts       # The six flying bosses
+  warship.ts      # What the bosses built of parts share: guns, shutters, one health bar
   leviathan.ts    # The full-screen boss: the ship, its guns, beams and core
   pickups.ts      # Score rings, coins and power-ups
   effects.ts      # Explosions, sparks and smoke
