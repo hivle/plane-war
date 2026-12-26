@@ -17,7 +17,7 @@ import type { App } from './app';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
 import { Boss, StageBoss } from './bosses';
 import { BOSSES, type Difficulty, type FlyerKey, LEVIATHAN, PATROLS, type PatrolKey, WEAPON_PATTERNS } from './config';
-import { Ace, Drone, type Enemy, Fighter, Gunship, Patrol } from './enemies';
+import { Ace, Drone, type Enemy, Fighter, Flagship, Gunship, Patrol } from './enemies';
 import { Anim, type Entity } from './entity';
 import { GameScreen } from './game';
 import { Vec, headingImage } from './gfx';
@@ -61,6 +61,10 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
   ['Patrol', Patrol, (d) => {
     if (!Object.prototype.hasOwnProperty.call(PATROLS, String(d.kind))) throw new Error('bad patrol');
     return new Patrol(d.kind as PatrolKey, 0, 1);
+  }],
+  ['Flagship', Flagship, (d) => {
+    if (d.kind !== 'carrier' && d.kind !== 'warlord') throw new Error('bad flagship');
+    return new Flagship(d.kind, 1, d.darts === true);
   }],
   ['StageBoss', StageBoss, (d) => {
     if (!Object.prototype.hasOwnProperty.call(BOSSES, String(d.key)) || d.key === 'leviathan') throw new Error('bad boss');

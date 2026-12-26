@@ -77,6 +77,7 @@ Object.assign(IMG, {
   drone_rise: [15, 20, 25, 30].map((w) => box(w, w * 1.5)),
   gunship: boxes(4, 58, 118),
   patrol: each(Object.keys(C.PATROLS), (key) => boxes(2, C.PATROLS[key].hp < 20 ? 60 : 88, 100)),
+  flagship: { carrier: box(130, 68), warlord: box(130, 62) },
   boss: each(Object.keys(C.BOSSES), (key) => (key === 'leviathan' ? boxes(4, 96, 96) : boxes(8, 410, 230))),
   leviathan: {
     hull: box(hull_w, hull_h),

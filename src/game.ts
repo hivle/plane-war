@@ -5,7 +5,7 @@ import { IMG, POWER_KINDS, type PowerKind } from './assets';
 import { type Boss, StageBoss } from './bosses';
 import * as C from './config';
 import { Effect, Particles } from './effects';
-import { Ace, Drone, type Enemy, Fighter, Gunship, Patrol } from './enemies';
+import { Ace, Drone, type Enemy, Fighter, Flagship, Gunship, Patrol } from './enemies';
 import { touching } from './entity';
 import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round, shadowOf, type Tex } from './gfx';
 import { HudFade, drawHud } from './hud';
@@ -226,6 +226,12 @@ export class GameScreen extends Screen {
       case 'dart': case 'kite': case 'swift': case 'dreadnought': case 'carrier': case 'warlord':
         this.enemies.push(new Patrol(kind, rand(92, C.WIDTH - 92), round(C.PATROLS[kind].hp * hp)));
         break;
+      case 'flagCarrier': case 'flagWarlord': {
+        const growth = 1 + C.FLAGSHIP.growth * (this.stage - 1);
+        this.enemies.push(new Flagship(kind === 'flagCarrier' ? 'carrier' : 'warlord', round(C.FLAGSHIP.hp * hp * growth),
+          C.STAGES[this.stage].boss === 'leviathan'));
+        break;
+      }
       case 'boss':
         this.spawnBoss(C.STAGES[this.stage].boss, hp);
         break;
@@ -246,7 +252,7 @@ export class GameScreen extends Screen {
     this.bossGhost = this.boss.maxHp;
   }
 
-  /** A carrier sends out a squadron from its deck. */
+  /** A drone or a Dart from a bay, a deck or a hangar. */
   launchEscort(port: Vec, side: number, dart: boolean, lift = false): void {
     const hp = Math.max(1, round((dart ? C.PATROLS.dart.hp : C.DRONE.hp) * this.enemyHp));
     const unit = dart ? new Patrol('dart', port.x, hp)
@@ -591,6 +597,7 @@ export class GameScreen extends Screen {
   private explode(enemy: Enemy, pos: Vec): void {
     if (enemy.size === 'small') {
       this.effects.push(new Effect(IMG.explosion, pos.x, pos.y, 0.035));
+      if (enemy.rect.w > 80) this.effects.push(new Effect(IMG.blast_l, pos.x, pos.y, 0.035));     // a big patrol
       this.addShake(2);
       assets.play('explode');
       return;

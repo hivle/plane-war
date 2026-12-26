@@ -275,3 +275,59 @@ export class Patrol extends Enemy {
     }
   }
 }
+
+/** A full-size Carrier or Warlord in a stage's last wave. It flies in, swings from side to
+ *  side while it fights, and leaves upward if it isn't destroyed in time. */
+export class Flagship extends Enemy {
+  private state: 'enter' | 'hover' | 'leave' = 'enter';
+  private time = 0;
+  private fireTimer = 0.6;
+  private volley = 0;
+  private smokeTimer = 0;
+
+  /** `darts`: a Carrier that launches Darts instead of drones. */
+  constructor(readonly kind: C.FlagshipKey, hp: number, private darts: boolean) {
+    super(IMG.flagship[kind], C.WIDTH / 2, -70, hp);
+    this.score = C.FLAGSHIP.score;
+    this.rings = C.FLAGSHIP.rings;
+    this.drop = 1;
+    this.size = 'large';
+  }
+
+  update(dt: number, game: GameScreen): void {
+    this.tickFlash(dt);
+    const f = C.FLAGSHIP;
+    if (this.state === 'enter') {
+      this.pos.y += f.speed * dt;
+      if (this.pos.y >= f.hover_y) this.state = 'hover';
+    } else if (this.state === 'hover') {
+      this.time += dt;
+      this.pos.x = C.WIDTH / 2 + f.swing * Math.sin(this.time * 0.6);
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) this.attack(game);
+      if (this.time >= f.hover_time) this.state = 'leave';
+    } else {
+      this.pos.y -= f.leave_speed * dt;
+    }
+    this.sync();
+    if (this.hp < this.maxHp / 2) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0) {
+        this.smokeTimer = 0.4;
+        game.smoke(this);
+      }
+    }
+    if (this.state === 'leave' && this.rect.bottom < 0) this.kill();
+  }
+
+  private attack(game: GameScreen): void {
+    this.volley++;
+    if (this.kind === 'carrier') {
+      this.fireTimer = C.FLAGSHIP.carrier_every;
+      for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * 34, 10), side, this.darts);
+    } else {
+      this.fireTimer = C.FLAGSHIP.warlord_every;
+      game.fireSpiral(this.pos, this.volley * 17, 7);
+    }
+  }
+}

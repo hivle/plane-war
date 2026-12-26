@@ -140,6 +140,7 @@ interface Pictures {
   drone_rise: Tex[];              // the same, coming up on the lift
   gunship: Tex[];
   patrol: Record<C.PatrolKey, Tex[]>;
+  flagship: Record<C.FlagshipKey, Tex>;
   boss: Record<C.BossKey, Tex[]>;       // (Leviathan: its core, shutters closed to open)
   leviathan: { hull: Tex; gun: Record<(typeof LEVIATHAN_CELLS)[number], Tex>; ruin: Tex; icon: Tex };
   rocket: Tex;
@@ -266,6 +267,7 @@ export function buildPictures(scene: Phaser.Scene): void {
     carrier: [fitWidth(file('boss2'), 86)], warlord: [fitWidth(file('boss3'), 90)],
     dart: [file('dart')], kite: [file('kite')], swift: [file('swift')],
   };
+  IMG.flagship = { carrier: fitWidth(file('boss2'), C.FLAGSHIP.width), warlord: fitWidth(file('boss3'), C.FLAGSHIP.width) };
   IMG.boss = {} as Record<C.BossKey, Tex[]>;
   for (const key of Object.keys(C.BOSSES) as C.BossKey[]) {
     if (key !== 'leviathan') IMG.boss[key] = bossFrames(key, file(key));

@@ -244,9 +244,19 @@ export type Hazard = 'shard' | 'blade' | 'ember';     // the shots that change p
 export const ORB_DAMAGE = 10;
 export const ROCKET_DAMAGE = 15;
 
+// A Carrier or Warlord at full size ends some stages' last wave: it flies in, stops to
+// fight and leaves if you let it. `growth`: extra hp for each stage after the second.
+export const FLAGSHIP = {
+  hp: 300, growth: 0.12, score: 3000, rings: 8, width: 130,
+  speed: 90, hover_y: 140, swing: 150, hover_time: 14.0, leave_speed: 120,
+  arrive: [0.45, 0.9] as const,       // how far into its wave the first and the second one come
+  carrier_every: 3.2, warlord_every: 1.1,
+};
+export type FlagshipKey = 'carrier' | 'warlord';
+
 // --- Waves & difficulty -------------------------------------------------------------
 /** What a wave can be made of: patrols, squads of drones, bursts of Darts and so on. */
-export type WaveUnit = PatrolKey | 'fighter' | 'vee' | 'wall' | 'drones' | 'darts' | 'gunship' | 'ace';
+export type WaveUnit = PatrolKey | 'fighter' | 'vee' | 'wall' | 'drones' | 'darts' | 'gunship' | 'ace' | 'flagCarrier' | 'flagWarlord';
 /** The waves of each stage before its boss: `len` seconds for the units to arrive in, and
  *  how many of each. A stage shows a patrol only where it stands out from the map: no
  *  Dart over the desert, Swift over ice, Kite over jungle or Carrier over lava. */
@@ -261,37 +271,37 @@ export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][
     { len: 13, units: { fighter: 12, dart: 5, drones: 4 } },
     { len: 14, units: { fighter: 12, dart: 6, drones: 6, carrier: 1, ace: 1 } },
     { len: 15, units: { fighter: 10, vee: 1, dart: 8, drones: 6, carrier: 2, gunship: 1 } },
-    { len: 16, units: { fighter: 8, dart: 8, drones: 5, gunship: 1, ace: 1 } },
+    { len: 16, units: { fighter: 8, dart: 8, drones: 5, gunship: 1, ace: 1, flagCarrier: 1 } },
   ],
   [ // Night Front: slow shots, and more to choose from than you can shoot
     { len: 14, units: { fighter: 18, vee: 1, kite: 6, warlord: 2, drones: 3 } },
     { len: 15, units: { fighter: 14, vee: 2, kite: 8, warlord: 3, gunship: 2, ace: 1 } },
     { len: 16, units: { fighter: 16, vee: 2, kite: 9, warlord: 4, gunship: 3, drones: 3 } },
-    { len: 17, units: { fighter: 12, vee: 3, kite: 10, gunship: 3, ace: 1 } },
+    { len: 17, units: { fighter: 12, vee: 3, kite: 10, gunship: 3, ace: 1, flagWarlord: 1 } },
   ],
   [ // Frost Pass: find the gap in the wall
     { len: 15, units: { wall: 5, dart: 8, fighter: 10, kite: 3, dreadnought: 2 } },
     { len: 16, units: { wall: 5, vee: 5, dart: 4, kite: 7, carrier: 2, ace: 1 } },
     { len: 17, units: { wall: 6, dart: 10, fighter: 8, gunship: 3, dreadnought: 3, drones: 3 } },
-    { len: 18, units: { wall: 5, vee: 5, kite: 8, gunship: 2, dreadnought: 2, ace: 1 } },
+    { len: 18, units: { wall: 5, vee: 5, kite: 8, gunship: 2, dreadnought: 2, ace: 1, flagCarrier: 1 } },
   ],
   [ // Ash Ridge: bursts of Darts, so react fast
     { len: 15, units: { darts: 6, fighter: 14, dreadnought: 2, warlord: 1 } },
     { len: 16, units: { darts: 8, vee: 6, swift: 4, warlord: 3, ace: 1 } },
     { len: 17, units: { darts: 9, fighter: 12, swift: 6, dreadnought: 3, gunship: 3, drones: 3 } },
-    { len: 18, units: { darts: 10, vee: 6, swift: 4, dreadnought: 2, gunship: 3, ace: 1 } },
+    { len: 18, units: { darts: 10, vee: 6, swift: 4, dreadnought: 2, gunship: 3, ace: 1, flagWarlord: 1 } },
   ],
   [ // Lost Valley: everything together
     { len: 16, units: { wall: 4, darts: 5, fighter: 10, swift: 8, warlord: 2, carrier: 2 } },
     { len: 17, units: { vee: 7, swift: 9, dreadnought: 3, drones: 6, gunship: 3, ace: 1 } },
     { len: 18, units: { darts: 8, wall: 5, swift: 8, warlord: 3, carrier: 3, gunship: 2 } },
-    { len: 19, units: { wall: 5, darts: 7, vee: 5, swift: 6, dreadnought: 2, gunship: 3, ace: 2 } },
+    { len: 19, units: { wall: 5, darts: 7, vee: 5, swift: 6, dreadnought: 2, gunship: 3, ace: 2, flagCarrier: 1, flagWarlord: 1 } },
   ],
   [ // Stratosphere: short waves, a breather before Leviathan
     { len: 12, units: { fighter: 10, vee: 3, kite: 5, drones: 3 } },
     { len: 13, units: { wall: 4, darts: 5, carrier: 2, gunship: 1, ace: 1 } },
     { len: 14, units: { kite: 6, swift: 5, vee: 4, dreadnought: 2, warlord: 2, gunship: 2 } },
-    { len: 13, units: { wall: 3, darts: 4, vee: 3, ace: 2 } },
+    { len: 13, units: { wall: 3, darts: 4, vee: 3, ace: 2, flagCarrier: 1 } },
   ],
 ];
 /** Chance that a lone Fighter shoots, before the difficulty's `shooters`. The first two waves never do. */

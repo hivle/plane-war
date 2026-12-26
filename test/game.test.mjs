@@ -186,7 +186,7 @@ function shotsOf(game, spawn, seconds) {
 test('no enemy flies as fast as its own shots, on any difficulty', () => {
   const { WAVES, STAGES, DIFFICULTIES } = C;
   const kinds = new Set(WAVES.flat().flatMap(({ units }) => Object.keys(units)));
-  for (const quiet of ['darts', 'drones', 'wall', 'carrier', 'kite']) kinds.delete(quiet);     // no aimed fire, or the same as dart
+  for (const quiet of ['darts', 'drones', 'wall', 'carrier', 'flagCarrier', 'kite']) kinds.delete(quiet);     // no aimed fire, or the same as dart
   for (const difficulty of Object.keys(DIFFICULTIES)) {
     const check = (name, spawn, seconds = 9) => {
       const shots = shotsOf(newGame(0, difficulty), spawn, seconds);
@@ -321,6 +321,20 @@ function atSection(index) {
   }), `never reached section ${index}`);
   return game;
 }
+
+test('both flagships carry over while they fight, and leave if ignored', () => {
+  for (const kind of ['flagCarrier', 'flagWarlord']) {
+    const game = newGame(1);
+    Object.assign(game, { plan: [], enemies: [] });
+    game.spawn(kind);
+    const [ship] = game.enemies;
+    ship.hp = ship.maxHp = 1e6;
+    assert.ok(play(game, 10, () => ship.volley === 3), `${kind} does not attack`);
+    checkCarriesOver(game);
+    assert.ok(play(game, 20, () => !ship.alive), `${kind} stays for ever`);
+    assert.ok(ship.rect.bottom < 0);
+  }
+});
 
 test('a saved run with an unknown kind of enemy is refused', () => {
   const run = snapshot(newGame().app);
