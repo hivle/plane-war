@@ -70,10 +70,13 @@ to the next wave and unlocks nothing.
 - Two turrets fire fans of orbs and two launchers throw waves of slow, spinning
   fireballs. Break all four to open the shutters over the core.
 - Now and then the ports along its front edge light up, and a second later a wall of
-  shards drops from every lit one. The two dark ports mark the way through.
-- The open core sweeps two arms of fireballs across each other. It hides twice more,
-  each time with one wall.
-- It flies at your height. Touching it hurts, and it shoves you back out.
+  shards drops from every lit one. The three dark ports mark the way through. The first
+  warning is longer, and on Easy they all are.
+- The open core sweeps two arms of fireballs across each other. It hides twice more: the
+  first time behind a wall, the second time behind a wide fan of fireballs. The ones
+  already in the air drift on.
+- It flies at your height and is solid: you can't fly past its front edge, and flying
+  into it hurts.
 
 It drops a power-up when its last gun is gone, with a Repair if you are hurt, and both
 again at the end. The marks on its health bar show where the core opens and hides.

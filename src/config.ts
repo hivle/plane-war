@@ -224,8 +224,7 @@ export type FortGunKind = 'turret' | 'launcher';
 export const RAMPART = {
   hull_w: 490, hull_h: 170,
   y: 120, speed: 92, sway: 8,         // where it stops, how fast it flies in, px it moves up and down there
-  front: 86,                          // just below its lower edge
-  push: 260,                          // px/s it shoves a plane back out that flew into it
+  front: 86,                          // just below its lower edge: no plane gets past this
   mounts: [['turret', -165], ['launcher', -85], ['launcher', 85], ['turret', 165]] as [FortGunKind, number][],
   mount_y: 20, core_y: 10,
   core_hp: 760,
@@ -240,12 +239,15 @@ export const RAMPART = {
   hold_fire: 130,                     // a turret doesn't fire at a plane this close
   door_warn: 0.25, door_hold: 0.35,   // a launcher opens, waits, throws its fireballs, and shuts again
   fan: [4, 26] as const,              // fireballs in one wave, degrees between them (every other wave has one less)
-  // The wall of shards: every `wall_every` seconds the ports light up where a shard is about to
-  // fall. The dark ones mark the way through, which moves by this many lanes each time.
-  wall_every: 9, wall_first: 4.5, wall_warn: 1.0, gap_move: [2, 5] as const,
+  // The wall of shards: the ports light up where a shard is about to fall, and the `gap` dark ones
+  // mark the way through, which moves by `gap_move` lanes each time. `wall_every` counts only the
+  // seconds of normal fire in between: with the warning and the rest after it a wall comes about
+  // every 15 s, or 20 s on Easy. The first warning is longer, to teach the rule. On Easy they all are.
+  wall_every: 13, wall_first: 4.5, first_warn: 1.7, wall_warn: 1.0, gap: 3, gap_move: [2, 5] as const,
   port_y: 69,
   rest: 1.2,                          // nothing else fires for this long after a wall or when a gun is lost
-  shutter_time: 0.5, shut: 2.6,       // the core hides this long, twice, and drops a wall meanwhile
+  shutter_time: 0.5, shut: 2.6,       // the core hides this long, twice
+  parting: [9, 14] as const,          // the first time a wall drops meanwhile, the second time it leaves this fan of fireballs
   core_phases: [0.66, 0.33] as const,
   // Two arms of fireballs that sweep across each other, from `reach` degrees on one side to the
   // other, `lean` degrees off straight. every: seconds between their steps, per phase.

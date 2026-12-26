@@ -5,13 +5,12 @@
  *  open, and shut twice more for a breather. How such a ship is put together is in
  *  warship.ts.
  *
- *  Unlike Leviathan it flies at the plane's own height, so its hull can be flown into: that
- *  hurts, and it shoves the plane back out. */
+ *  Unlike Leviathan it flies at the plane's own height, so its hull is solid: nothing gets past
+ *  its front edge, and flying into that hurts. */
 import { IMG } from './assets';
 import * as C from './config';
-import type { Entity } from './entity';
 import type { GameScreen } from './game';
-import { Vec, clamp, maskOf, rand, rotated } from './gfx';
+import { Vec, clamp, rand, rotated } from './gfx';
 import type { Painter } from './painter';
 import type { Player } from './player';
 import { Hulk, ShipGun, Warship } from './warship';
@@ -24,7 +23,9 @@ export const RAMPART_GUNS = R.mounts.length;
 const laneX = (lane: number): number => C.LANES.first_x + lane * C.LANES.step;
 
 export class Rampart extends Warship {
-  gap = 5;                          // the way through the wall is this lane and the next
+  gap = 4;                          // the first lane of the way through the wall
+  private warn = 0;                 // how long the ports warn of it
+  private walls = 0;                // how many it has warned of
   private place = -R.hull_h / 2;    // screen y of the hull's middle, before it sways
   private time = 0;
   private wall = 0;                 // seconds until the wall drops, while the ports are lit
@@ -32,6 +33,7 @@ export class Rampart extends Warship {
   private left = R.mounts.length;   // guns that still worked a moment ago
   private bare = false;             // the guns are gone: the core fights
   private volley = 0;
+  private struck = false;           // the plane is flying into it right now
 
   constructor(private scale: number) {
     super('rampart', C.rampartHp(scale));
@@ -83,10 +85,9 @@ export class Rampart extends Warship {
     return new Vec(CX + R.mounts[index][1], this.middle + R.mount_y);
   }
 
-  /** The hull is the wall you fly into, not just the core. It is harmless while it flies in. */
-  rams(plane: Entity): boolean {
-    const x = plane.rect.x - HULL_X, y = plane.rect.y - Math.round(this.middle - R.hull_h / 2);
-    return !this.entering && maskOf(IMG.rampart.hull).overlaps(plane.mask, x, y);
+  /** The whole front edge is what you fly into, not just the core. */
+  rams(): boolean {
+    return this.struck;
   }
 
   private settle(): void {
@@ -96,7 +97,8 @@ export class Rampart extends Warship {
 
   update(dt: number, game: GameScreen): void {
     this.tickFlash(dt);
-    if (this.entering) {
+    const arriving = this.entering;
+    if (arriving) {
       this.place = Math.min(R.y, this.place + R.speed * dt);
       this.entering = this.place < R.y;
     } else {
@@ -104,21 +106,23 @@ export class Rampart extends Warship {
       this.fight(dt * game.flightSpeed, game);       // on Easy it all goes slower, like the planes
     }
     this.settle();
-    this.shove(dt, game.player);
+    this.stop(game.player, arriving);
     this.slideShutters(dt, this.bare && this.breakTimer <= 0, R.shutter_time, this.time);
   }
 
-  /** Nothing gets past it: a plane above its front edge is pushed down again. */
-  private shove(dt: number, plane: Player): void {
-    const deep = this.middle + R.front - plane.rect.top;
+  /** Nothing gets past it: a plane that flies into its front edge stays below it and is hurt.
+   *  While it flies in it only pushes, and its slow sway doesn't hurt a plane at rest. */
+  private stop(plane: Player, arriving: boolean): void {
+    const deep = this.middle + R.front - (plane.pos.y - plane.rect.h / 2);
+    this.struck = !arriving && deep > 1;
     if (deep <= 0) return;
-    plane.pos.y += this.entering ? deep : Math.min(deep, R.push * dt);
+    plane.pos.y += deep;
     plane.sync();
   }
 
   private fight(dt: number, game: GameScreen): void {
     const guns = this.gunsLeft(game, R.haste).length, t = this.timers;
-    this.tempo *= game.flightSpeed;
+    if (guns) this.tempo *= game.flightSpeed;
     this.breakTimer = Math.max(0, this.breakTimer - dt);
     if (guns < this.left) {
       this.left = guns;
@@ -129,13 +133,15 @@ export class Rampart extends Warship {
       this.wall = 0;
       this.breakTimer = C.BOSS.break_time;
       t.main = 0;
+      t.wall = R.wall_every;              // none while the core opens
       game.coreBared(this);
     }
     if (this.bare && this.phase > this.lastPhase) {
       this.lastPhase = this.phase;
       this.breakTimer = R.shut;
       this.volley = 0;
-      t.wall = 0.6;
+      if (this.phase === 2) t.wall = 0.6;
+      else game.lobFireballs(this.pos, ...R.parting, 90);
       game.coreShut();
     }
     if (this.wall > 0) {
@@ -146,25 +152,26 @@ export class Rampart extends Warship {
     } else if (this.rest > 0) {
       this.rest -= dt;
     } else {
-      // The guns drop a wall every so often; the core only while it hides.
+      // The guns drop a wall every so often; the core only while it hides the first time.
       if (!this.bare || this.breakTimer > 0) t.wall -= dt;
-      if (t.wall <= 0) this.lightPorts();
+      if (t.wall <= 0) this.lightPorts(game);
       else if (this.bare && this.breakTimer <= 0 && this.open >= 1) this.swirl(dt, game);
     }
   }
 
   private isOpen(lane: number): boolean {
-    return lane === this.gap || lane === this.gap + 1;
+    return lane >= this.gap && lane < this.gap + R.gap;
   }
 
   /** Warn of a wall. The way through always moves, but never too far to reach in time. */
-  private lightPorts(): void {
+  private lightPorts(game: GameScreen): void {
     const [near, far] = R.gap_move;
-    const lanes = Array.from({ length: C.LANES.count - 1 }, (_, i) => i)
+    const lanes = Array.from({ length: C.LANES.count - R.gap + 1 }, (_, i) => i)
       .filter((lane) => Math.abs(lane - this.gap) >= near && Math.abs(lane - this.gap) <= far);
     this.gap = lanes[Math.floor(Math.random() * lanes.length)];
-    this.wall = R.wall_warn;
+    this.wall = this.warn = this.walls && game.difficulty !== 'easy' ? R.wall_warn : R.first_warn;
     this.timers.wall = R.wall_every;
+    if (!this.walls++) game.firstWall();
   }
 
   /** The core: two arms of fireballs that sweep across each other, then a fan of orbs. */
@@ -193,7 +200,7 @@ export class Rampart extends Warship {
     });
     if (this.wall <= 0) return;
     // Lit: a shard is about to come out of here. They flicker as they light up.
-    const lit = R.wall_warn - this.wall;
+    const lit = this.warn - this.wall;
     if (lit < 0.2 && Math.floor(lit * 20) % 2) return;
     for (let lane = 0; lane < C.LANES.count; lane++) {
       if (!this.isOpen(lane)) g.imageCentered(IMG.rampart.port, laneX(lane) + ox, y + R.port_y + oy);
@@ -212,6 +219,12 @@ export class RampartGun extends ShipGun {
 
   get kind(): C.FortGunKind {
     return R.mounts[this.index][0];
+  }
+
+  update(dt: number, game: GameScreen): void {
+    super.update(dt, game);
+    // A glow means it is about to fire, so there is none while the fortress holds its fire.
+    if (game.boss instanceof Rampart && game.boss.resting) this.cooldown = Math.max(this.cooldown, C.GLOW.big);
   }
 
   /** Out of reach until the fortress is almost in place. */

@@ -541,10 +541,8 @@ export class GameScreen extends Screen {
 
     if (this.deadTimer !== null) return;
     const p = this.player;
-    // What is still crossing the fortress's own deck can't hurt: only the hull does.
-    const deck = this.boss instanceof Rampart ? this.boss.middle + C.RAMPART.front : -Infinity;
     for (const shot of this.shots) {
-      if (shot.alive && !shot.harmless && shot.pos.y > deck && touchingCore(p, shot) && this.hitPlayer(shot.damage)) {
+      if (shot.alive && !shot.harmless && touchingCore(p, shot) && this.hitPlayer(shot.damage)) {
         const at = shot instanceof Beam ? p.pos : shot.pos;
         if (shot instanceof Beam) shot.spent = true;
         else shot.kill();
@@ -736,16 +734,21 @@ export class GameScreen extends Screen {
 
   /** The last gun of the fortress is down and its core opens: the middle of the fight. */
   coreBared(ship: Rampart): void {
-    const y = ship.middle + C.RAMPART.front + 20;
+    const y = ship.middle + C.RAMPART.front + 50;
     this.bossPause(CX, ship.pos.y, y);
     if (this.player.health < C.PLAYER_HEALTH) this.drop('heal', new Vec(CX - 60, y));
-    this.banner = { title: 'CORE OPEN', sub: `THE GUNS OF ${ship.name} ARE GONE`, color: C.ORANGE, left: 1.6 };
+    this.banner = { title: 'GUNS DOWN', sub: `THE CORE OF ${ship.name} IS OPENING`, color: C.ORANGE, left: 2.0 };
     site.progress(this, `Destroyed every gun of ${ship.name}, now its core is open`);
   }
 
-  /** The fortress hides its core for a moment: what is in the air goes out. */
+  /** The fortress is about to drop its first wall of shards: say how to get through. */
+  firstWall(): void {
+    this.banner = { title: 'FIND THE GAP', sub: 'NO SHARDS FALL FROM THE DARK PORTS', color: C.ORANGE, left: 1.8 };
+  }
+
+  /** The fortress hides its core for a moment. Its fireballs are slow, so they drift on: they
+   *  would hardly ever arrive if they went out here. */
   coreShut(): void {
-    this.cancelShots(true);
     this.addShake(6);
     assets.play('phase');
   }

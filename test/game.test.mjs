@@ -405,7 +405,7 @@ test('fireballs come in the waves of every stage, from every boss and all along 
     for (const enemy of game.enemies) enemy.hp = enemy.maxHp = 1e6;
     assert.ok(play(game, 20, () => !game.boss.moving));
     game.shots = [];
-    assert.ok(play(game, 12, () => game.shots.some((shot) => shot instanceof Fireball)), `none in section ${section}`);
+    assert.ok(play(game, 20, () => game.shots.some((shot) => shot instanceof Fireball)), `none in section ${section}`);
   }
 });
 
@@ -788,9 +788,9 @@ test("Rampart's walls always leave a way through that can be reached from the la
       if (game.boss.wall > 0) warned += 1 / 60;
       if (!dropped.length) continue;
       const free = Array.from({ length: count }, (_, lane) => lane).filter((lane) => !dropped.includes(lane));
-      assert.equal(dropped.length, count - 2);
-      assert.deepEqual(free, [game.boss.gap, game.boss.gap + 1]);       // the dark ports told the truth
-      const middle = first_x + (free[0] + 0.5) * step;
+      assert.equal(dropped.length, count - C.RAMPART.gap);
+      assert.deepEqual(free, free.map((_, i) => free[0] + i));          // one way, side by side
+      const middle = first_x + (free[0] + (free.length - 1) / 2) * step;
       if (last !== null) {
         assert.ok(middle !== last, 'the way through stays where it was');
         // Even without boost, and even just below the hull where the shards come at once.
@@ -804,32 +804,206 @@ test("Rampart's walls always leave a way through that can be reached from the la
   }
 });
 
-test('nothing but the hull hurts above its front edge, and the hull shoves the plane out', () => {
+/** Every picture of one kind that the game draws now, as [x, y] of its middle. */
+function drawn(game, image) {
+  const found = [];
+  game.draw(new Proxy({ alpha: 1 }, {
+    get: (_, name) => (picture, x, y) => { if (name === 'imageCentered' && picture === image) found.push([x, y]); },
+    set: () => true,
+  }));
+  return found;
+}
+
+/** Keep every gun and the core of Rampart from breaking. */
+function unbreakable(game) {
+  for (const enemy of game.enemies) enemy.hp = enemy.maxHp = 1e9;
+}
+
+test("Rampart's ports light up exactly where a shard then falls, and longer the first time and on Easy", () => {
+  for (const difficulty of C.DIFFICULTY_NAMES) {
+    const game = atRampart(difficulty), { count, first_x, step } = C.LANES, { first_warn, wall_warn } = C.RAMPART;
+    game.app.settings.screen_shake = false;
+    unbreakable(game);
+    for (let wall = 0; wall < 3; wall++) {
+      assert.ok(play(game, 30, () => game.boss.wall > 0), 'no wall');
+      assert.equal(game.banner?.title === 'FIND THE GAP', wall === 0);
+      const begun = frame;
+      play(game, 0.5);
+      const lit = drawn(game, IMG.rampart.port).map(([x]) => x);
+      assert.ok(play(game, 3, () => game.shots.some((shot) => shot.kind === 'shard')));
+      const seconds = (difficulty === 'easy' || !wall ? first_warn : wall_warn) / game.flightSpeed;
+      assert.ok(Math.abs((frame - begun) / 60 - seconds) < 0.2, `${difficulty}: warned for ${(frame - begun) / 60} s`);
+      const fell = game.shots.filter((shot) => shot.kind === 'shard').map((shot) => shot.pos.x);
+      assert.deepEqual(lit, fell);
+      assert.deepEqual(fell, Array.from({ length: count }, (_, i) => first_x + i * step).filter((x) => fell.includes(x)));
+      assert.equal(drawn(game, IMG.rampart.port).length, 0);
+    }
+  }
+});
+
+test('Rampart holds its fire from the warning of a wall to the end of the rest, and when it loses a gun', () => {
+  const game = atRampart();
+  unbreakable(game);
+  let fired = 0, rested = 0;
+  for (const name of ['fireOrbs', 'lobFireballs']) {
+    const real = game[name].bind(game);
+    game[name] = (...args) => { fired++; real(...args); };
+  }
+  const quiet = () => {
+    const before = fired, start = frame;
+    assert.ok(play(game, 5, () => {
+      if (!game.boss.resting) return true;
+      for (const enemy of game.enemies) assert.ok(!enemy.charge, 'a muzzle glows, but it can not fire');
+      return false;
+    }));
+    assert.equal(fired, before, 'something was fired');
+    return (frame - start) / 60;
+  };
+  play(game, 50, () => {
+    if (game.boss.resting) {
+      rested++;
+      for (const gun of game.enemies.slice(1)) gun.cooldown = 0.1;       // they were just about to fire
+      game.hitstop = 0;
+      play(game, 1 / 60);
+      assert.ok(quiet() >= C.RAMPART.wall_warn + C.RAMPART.rest - 0.05);
+    }
+    return false;
+  });
+  assert.ok(rested >= 3 && fired > 20, `${rested} walls, ${fired} attacks`);
+  assert.ok(play(game, 20, () => !game.boss.resting && game.boss.timers.wall > 5));
+  game.hurtEnemy(game.enemies.find((enemy) => enemy instanceof RampartGun), 2e9);
+  game.hitstop = 0;
+  play(game, 1 / 60);
+  assert.ok(game.boss.resting);
+  assert.ok(quiet() >= C.RAMPART.rest - 0.05);
+});
+
+test('Rampart is slower on Easy, has more health on Hard and on loop 2, and its turrets never fire sideways', () => {
+  const attacks = (difficulty) => {
+    const game = atRampart(difficulty);
+    unbreakable(game);
+    let count = 0;
+    const real = game.fireOrbs.bind(game);
+    game.fireOrbs = (pos, orbs, spread, aim) => {
+      count++;
+      assert.ok(Math.abs(aim - 90) <= C.RAMPART.swing);
+      real(pos, orbs, spread, aim);
+    };
+    // Up in a corner beside the hull's edge, where a turret would have to turn furthest.
+    for (let n = 0; n < 3600; n++) {
+      Object.assign(game.player, { invuln: 1 });
+      game.player.pos.set(425, 260);
+      game.fireTimer = 1;
+      game.update(1 / 60);
+    }
+    return count;
+  };
+  const easy = attacks('easy'), normal = attacks('normal');
+  assert.ok(easy < normal * 0.9, `${easy} attacks on Easy, ${normal} on Normal`);
+  for (const [difficulty, loop] of [['easy', 0], ['hard', 0], ['hard', 1]]) {
+    const { boss, enemyHp } = atRampart(difficulty, loop);
+    assert.equal(enemyHp, C.DIFFICULTIES[difficulty].hp * (1 + C.LOOP_HP * loop));
+    assert.equal(boss.maxHp, C.rampartHp(enemyHp));
+  }
+});
+
+test("damage to a gun comes off Rampart's health bar, and only once it is in place", () => {
+  const game = newGame(3);
+  jumpTo(game, 18);
+  assert.ok(play(game, 20, () => game.boss));
+  const { boss } = game, gun = game.enemies.find((enemy) => enemy instanceof RampartGun);
+  game.hurtEnemy(gun, 10);
+  assert.deepEqual([gun.hp, boss.hp], [gun.maxHp, boss.maxHp]);
+  Object.assign(game, { bullets: [], fireTimer: 9 });
+  while (boss.entering) game.update(1 / 60);
+  game.hurtEnemy(gun, 10);
+  assert.deepEqual([gun.hp, boss.hp], [gun.maxHp - 10, boss.maxHp - 10]);
+  game.hurtEnemy(gun, 1e6);                   // no more than it had
+  assert.equal(boss.hp, boss.maxHp - gun.maxHp);
+  assert.equal(boss.wrecks, 1 << gun.index);
+  game.hurtEnemy(boss, 100);                  // the core is still behind its shutters
+  assert.equal(boss.hp, boss.maxHp - gun.maxHp);
+});
+
+test('Rampart drops a Repair as its core opens to a hurt plane only, and no wall meanwhile', () => {
+  for (const health of [60, C.PLAYER_HEALTH]) {
+    const game = atRampart();
+    Object.assign(game, { powerups: [] });
+    game.player.health = health;
+    game.boss.timers.wall = 0.1;
+    breakGuns(game);
+    game.powerups = [];                       // what the guns themselves dropped
+    for (let n = 0; n < 60 && !game.boss.bare; n++) game.update(1 / 60);
+    assert.equal(game.powerups.some(({ kind }) => kind === 'heal'), health < C.PLAYER_HEALTH);
+    assert.equal(game.banner.title, 'GUNS DOWN');
+    assert.ok(play(game, 5, () => {
+      assert.ok(game.boss.wall <= 0, 'a wall while the core opens');
+      return !game.boss.invulnerable;
+    }));
+  }
+});
+
+test("Rampart's turrets hold their fire at a plane that is close, and its core has no quiet spot below", () => {
+  const game = atRampart(), aims = [];
+  unbreakable(game);
+  Object.assign(game, { fireOrbs: () => aims.push(0), lobFireballs: (_pos, _count, _spread, aim) => aims.push(aim) });
+  const wait = (seconds) => {
+    for (let n = 0; n < seconds * 60; n++) {
+      Object.assign(game.player, { invuln: 1 });
+      Object.assign(game, { fireTimer: 1, shots: [] });
+      game.update(1 / 60);
+    }
+  };
+  for (const gun of game.enemies.slice(1)) if (gun.index) gun.kill();       // only the left turret
+  game.player.pos.set(60, 240);
+  wait(10);
+  assert.deepEqual(aims, []);
+  for (const gun of game.enemies.slice(1)) gun.kill();
+  wait(19);
+  const { steps, reach, lean } = C.RAMPART.swirl;
+  const starts = aims.flatMap((aim, i) => (aim && !aims[i - 1] ? [aim] : []));      // of each sweep's left arm
+  assert.ok(aims.length > 4 * steps);
+  assert.deepEqual(starts.slice(0, 2), [90 - lean - reach, 90 + lean - reach]);
+});
+
+test('the plane never gets past the front edge of Rampart, whatever it tries', () => {
+  for (const [name, keys, shield] of [
+    ['flying', ['KeyW'], 0], ['boosting', ['KeyW', 'ShiftLeft'], 0], ['shielded', ['KeyW', 'ShiftLeft'], 99],
+    ['sideways', ['KeyW', 'KeyD'], 0],
+  ]) {
+    const game = atRampart(), { player } = game;
+    player.pos.set(100, 400);
+    let hits = 0;
+    for (let n = 0; n < 60 * 6; n++) {
+      Object.assign(player, { energy: C.ENERGY_MAX, health: C.PLAYER_HEALTH, shield });
+      Object.assign(game, { shots: [], fireTimer: 1 });
+      game.app.keys = new Set(keys);
+      game.update(1 / 60);
+      if (player.health < C.PLAYER_HEALTH) hits++;
+      assert.ok(player.rect.top >= game.boss.middle + C.RAMPART.front - 2, `${name}: ${player.rect.top}`);
+    }
+    if (shield) assert.equal(hits, 0);
+    else assert.ok(hits >= 4 && hits <= 6, `${name}: hurt ${hits} times in 6 s`);
+  }
+});
+
+test('one touch of Rampart costs health once, and it only pushes while it flies in', () => {
   const game = atRampart(), { player } = game;
-  Object.assign(game, { shots: [] });
   player.invuln = 0;
   player.health = C.PLAYER_HEALTH;
-  const edge = () => game.boss.middle + C.RAMPART.front;
-  player.pos.set(225, edge() + 40);
-  player.sync();
-  const up = () => {                          // press against it
-    game.app.keys = new Set(['KeyW']);
+  player.pos.set(225, game.boss.middle + C.RAMPART.front + 40);
+  for (let n = 0; n < 60 * 8; n++) {          // then stay there, while it sways up and down
+    game.app.keys = new Set(player.health < C.PLAYER_HEALTH ? [] : ['KeyW']);
+    Object.assign(game, { shots: [], fireTimer: 1 });
     game.update(1 / 60);
-  };
-  for (let n = 0; n < 30 && player.health === C.PLAYER_HEALTH; n++) up();
-  assert.equal(player.health, C.PLAYER_HEALTH - C.CONTACT_DAMAGE);
-  game.app.keys = new Set();
-  for (let n = 0; n < 40; n++) game.update(1 / 60);
-  assert.ok(player.rect.top >= edge() - 2, 'still inside');
+  }
   assert.equal(player.health, C.PLAYER_HEALTH - C.CONTACT_DAMAGE);
 
-  // While it flies in it only pushes.
   const early = newGame(3);
   jumpTo(early, 18);
   early.player.pos.set(100, 40);
-  for (let n = 0; n < 60 * 7; n++) {
+  for (let n = 0; n < 60 * 7 && !(early.boss && !early.boss.entering); n++) {
     early.app.keys = new Set(early.boss?.middle > C.RAMPART.y - 20 ? [] : ['KeyW']);     // it hurts once in place
-    if (early.boss && !early.boss.entering) break;
     early.fireTimer = 1;
     early.update(1 / 60);
   }
@@ -837,25 +1011,56 @@ test('nothing but the hull hurts above its front edge, and the hull shoves the p
   assert.equal(early.player.health, C.PLAYER_HEALTH);
 });
 
-test('Rampart hides its core twice, with one wall each time and nothing in the air', () => {
+test('Rampart hides its core twice, behind a wall and then a fan, while its fireballs drift on', () => {
   const game = atRampart();
+  game.player.bombs = 0;
   breakGuns(game);
   assert.ok(play(game, 10, () => !game.boss.invulnerable));
   let walls = 0;
   const real = game.fireWall.bind(game);
   game.fireWall = (...args) => { walls++; real(...args); };
-  for (const share of C.RAMPART.core_phases) {
+  for (const [i, share] of C.RAMPART.core_phases.entries()) {
+    game.boss.hp = 1e6;                       // give it time to fire
+    play(game, 4);
     game.boss.hp = Math.round(C.RAMPART.core_hp * share) - 5;
+    const before = game.shots.filter((shot) => shot instanceof Fireball);
+    game.hitstop = 0;
     game.update(1 / 60);
-    assert.ok(game.boss.invulnerable || game.boss.breakTimer > 0);
-    assert.equal(game.shots.length, 0);
-    const before = walls;
-    assert.ok(play(game, 10, () => {
-      if (game.boss.breakTimer > 0) assert.ok(game.shots.every((shot) => shot.kind === 'shard'));
-      return !game.boss.invulnerable;
-    }), 'it stays shut');
-    assert.equal(walls, before + 1);
+    assert.ok(game.boss.breakTimer > 0);
+    assert.ok(before.length > 4 && before.filter(({ alive }) => alive).length >= before.length - 2, 'they went out');
+    const fan = game.shots.filter((shot) => shot instanceof Fireball && !before.includes(shot));
+    assert.equal(fan.length, i ? C.RAMPART.parting[0] : 0);
+    walls = 0;
+    assert.ok(play(game, 10, () => !game.boss.invulnerable), 'it stays shut');
+    assert.equal(walls, i ? 0 : 1);
   }
+});
+
+test("a run carried over during Rampart's warning has the boss's music, and the site hears of a mid-boss", () => {
+  const heard = [];
+  const game = newGame(3);
+  jumpTo(game, 18);
+  assert.ok(play(game, 2, () => game.wave === 18));
+  assert.ok(!game.boss && game.plan.length === 1);
+  listenTo((what) => heard.push(what));
+  game.enter();
+  assert.deepEqual(heard, ['music boss']);
+  jumpTo(game, 18);
+  assert.ok(play(game, 2, () => game.wave === 18));
+  assert.ok(play(game, 10, () => game.boss));
+  assert.ok(sweep(game, 60, () => !game.boss));
+  listenTo(() => {});
+  const told = heard.filter((what) => what?.type === 'game-event').map(({ detail }) => detail.text).filter((text) => text.includes('boss'));
+  assert.equal(told.length, 2, told.join('; '));
+  for (const text of told) assert.match(text, /mid-boss RAMPART/);
+});
+
+test("destroying one of Leviathan's projectors cuts its beam off", () => {
+  const game = atSection(3), beam = () => game.shots.find((shot) => shot instanceof Beam);
+  assert.ok(play(game, 30, () => !game.boss.moving && beam()));
+  const projector = game.enemies.find((enemy) => enemy.kind === 'beam' && enemy.pos.x === beam().pos.x);
+  game.hurtEnemy(projector, 1e6);
+  assert.ok(!beam()?.alive);
 });
 
 test("Leviathan's last beam projector leaves time to shoot back at it", () => {
@@ -931,6 +1136,7 @@ test('Rampart is no stage boss: beating it unlocks nothing and leads to wave 19'
   assert.equal(heard.filter((what) => String(what).startsWith('music')).at(-1), 'music stage2');
   assert.equal(game.app.settings.unlocked_stage, 4);
   assert.ok(play(game, 1, () => game.banner?.title === 'RAMPART DOWN'));
+  assert.ok(game.breakTimer > C.RAMPART.break_at + 1, 'no time to watch it fall');
   assert.deepEqual(game.powerups.slice(-2).map(({ kind }) => kind)[0], 'heal');
   assert.ok(play(game, 10, () => {
     assert.equal(game.fade, 0);               // the map goes on: no fade to the next stage
