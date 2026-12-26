@@ -45,10 +45,28 @@ export const CONTACT_DAMAGE = 20;     // flying into an enemy
 export const CORE_HITBOX = 0.6;       // enemy shots only hit the middle 60% of the plane
 export const MAX_BOMBS = 3;
 
+// --- Shot speeds (px/s) --------------------------------------------------------------
+// Yours are all clearly faster than the boosted plane (600), or it would overtake its own
+// fire, and the heavier the shot the slower it is.
+// The enemy's come in bands you can learn: slow fireballs that hang in the air, patterns to
+// fly through (170-210), aimed orbs, and rockets the fastest. The difficulty and the later
+// loops multiply these. A Hard rocket on the second loop still needs 0.9 s from the top
+// quarter of the screen to where the plane usually is: don't go above 345.
+export const SHOT_SPEEDS = {
+  lance: 1000, bolt: 800, wave: 740, burst: 700, missile: 670,
+  fireball: 70,
+  spiral: 175, ring: 185,
+  blade: 175, ember: 175, shard: 205,         // embers and shards change pace, see PatternShot
+  orb: 230,
+  rocket: 345,
+};
+// A flying enemy's shot is at least this much faster than the enemy itself, in the
+// direction it is fired. Without this a fast plane would fly along with its own fire.
+export const SHOT_LEAD = 90;
+
 // --- Player weapons ---------------------------------------------------------------
 export const FIRE_INTERVAL = 0.1;     // 10 volleys per second
 export const RAPID_FIRE_MULT = 0.67;  // interval multiplier while RAPID is active (x1.5 fire rate)
-export const BULLET_SPEED = 800;      // clearly faster than the boosted plane (600)
 export const BULLET_DAMAGE = 1;
 // [x offset from the nose, angle in degrees] for each stream. Every level fires
 // everything the level before it did, so damage never goes down when you level up.
@@ -62,8 +80,7 @@ export const WEAPON_PATTERNS: Record<number, [number, number][]> = {
 export const MAX_WEAPON_LEVEL = 5;
 export type Ammo = 'bolt' | 'lance' | 'wave' | 'burst';      // which stream fires what: see firePlayer in game.ts
 export const MISSILE_INTERVAL = 0.55; // seconds between homing-missile pairs
-export const MISSILE_SPEED = 520;
-export const MISSILE_TURN = 5.0;      // radians per second
+export const MISSILE_TURN = 6.4;      // radians per second
 export const MISSILE_DAMAGE = 3;
 
 // --- Bombs -------------------------------------------------------------------------
@@ -133,7 +150,7 @@ export const BOSS = {
 // longer the fight, the less room you have. count and every are per phase (1, 2, 3);
 // count is per wing.
 export const BOSS_FIREBALLS = {
-  speed: 70, fan: [15, 75] as const, count: [3, 4, 5] as const, every: [3.0, 2.6, 2.2] as const, first: 2.5,
+  fan: [15, 75] as const, count: [3, 4, 5] as const, every: [3.0, 2.6, 2.2] as const, first: 2.5,
 };
 export const FIREBALL_SPIN_TIME = 0.09;   // seconds per frame of a fireball's swirl
 
@@ -201,7 +218,7 @@ export const PATROLS = {
   dreadnought: { hp: 38, score: 900, speed: 86, first: 0.8 },
   carrier: { hp: 32, score: 850, speed: 92, first: 0.7 },
   warlord: { hp: 36, score: 900, speed: 98, first: 0.7 },
-  dart: { hp: 7, score: 160, speed: 285, first: 0.35 },
+  dart: { hp: 7, score: 160, speed: 240, first: 0.35, cross: 3.1 },    // seconds from one side to the other
   kite: { hp: 16, score: 280, speed: 145, first: 0.5 },
   swift: { hp: 8, score: 200, speed: 210, first: 0.45 },
 };
@@ -223,8 +240,6 @@ export const STAGES: { name: string; background: string; music: MusicTrack; boss
 export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
 export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed
 export type Hazard = 'shard' | 'blade' | 'ember';     // the shots that change pace or curve, see PatternShot
-export const ENEMY_BULLET_SPEED = 230;
-export const ROCKET_SPEED = 280;
 export const ORB_DAMAGE = 10;
 export const ROCKET_DAMAGE = 15;
 

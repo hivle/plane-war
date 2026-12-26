@@ -21,8 +21,7 @@ export class Bullet extends Entity {
   constructor(x: number, y: number, angle = 0, readonly ammo: C.Ammo = 'bolt') {
     super(rotated(ammo === 'bolt' ? IMG.shot : IMG.rounds[ammo], -angle, 1), x, y);
     const rad = angle * Math.PI / 180;
-    const speed = { bolt: C.BULLET_SPEED, lance: 1000, wave: 640, burst: 540 }[ammo];
-    this.vel = new Vec(Math.sin(rad), -Math.cos(rad)).times(speed);
+    this.vel = new Vec(Math.sin(rad), -Math.cos(rad)).times(C.SHOT_SPEEDS[ammo]);
     // Spawn with the bolt's bottom at the plane's nose (pos is the centre).
     this.rect.x = Math.round(x) - Math.floor(this.rect.w / 2);
     this.rect.y = Math.round(y) - this.rect.h;
@@ -45,7 +44,7 @@ export class Bullet extends Entity {
       return;
     }
     if (this.ammo === 'wave') {
-      const swing = (t: number) => 23 * Math.sin(t * 14);
+      const swing = (t: number) => 23 * Math.sin(t * 16);
       this.pos.x += Math.sign(this.vel.x) * (swing(this.age + dt) - swing(this.age));
       this.age += dt;
     }
@@ -67,7 +66,7 @@ export class Missile extends Entity {
   private target: Enemy | null = null;    // never one that can't be hurt right now
 
   constructor(x: number, y: number, side: number) {
-    const vel = new Vec(side * 0.5, -1).unit().times(C.MISSILE_SPEED);
+    const vel = new Vec(side * 0.4, -1).unit().times(C.SHOT_SPEEDS.missile);
     super(headingImage(IMG.missile, vel), x, y);
     this.vel = vel;
   }
@@ -163,7 +162,7 @@ export class Fireball extends EnemyShot {
   }
 }
 
-/** Enemy missile: slower and harder-hitting than an orb, leaves a smoke trail.
+/** Enemy missile: the fastest and hardest-hitting enemy shot, leaves a smoke trail.
  *  With `homing` > 0 it steers toward the player for that many seconds. */
 export class Rocket extends EnemyShot {
   constructor(pos: Vec, vel: Vec, damage: number, private homing = 0) {

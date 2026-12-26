@@ -34,6 +34,7 @@ export class GameScreen extends Screen {
   private missiles: Missile[] = [];
   enemies: Enemy[] = [];
   shots: EnemyShot[] = [];          // enemy orbs, fireballs and rockets
+  private turn: { enemy: Enemy; from: Vec; dt: number } | null = null;     // who is moving and firing now, and where it was
   private rings: Ring[] = [];
   private powerups: PowerUp[] = [];
   private hulks: SinkingHull[] = [];        // the full-screen boss going down
@@ -329,6 +330,18 @@ export class GameScreen extends Screen {
     }
   }
 
+  /** The velocity of an enemy shot, after the difficulty. If the enemy itself is flying that
+   *  way, the shot is always SHOT_LEAD faster than it, or it would keep up with its own fire. */
+  private shotVelocity(kind: keyof typeof C.SHOT_SPEEDS, angle: number): Vec {
+    const way = Vec.polar(1, angle);
+    let speed = C.SHOT_SPEEDS[kind] * this.shotSpeed;
+    if (this.turn && this.turn.dt > 0) {
+      const moved = this.turn.enemy.pos.minus(this.turn.from);
+      speed = Math.max(speed, (moved.x * way.x + moved.y * way.y) / this.turn.dt + C.SHOT_LEAD);
+    }
+    return way.times(speed);
+  }
+
   /** Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees. */
   fireOrbs(pos: Vec, count = 1, spread = 0, aimed = false): void {
     if (this.deadTimer !== null) return;
@@ -337,26 +350,23 @@ export class GameScreen extends Screen {
       const toPlayer = this.player.pos.minus(pos);
       if (toPlayer.lengthSq() > 0) angle = toPlayer.angle();
     }
-    const speed = C.ENEMY_BULLET_SPEED * this.shotSpeed;
     for (let i = 0; i < count; i++) {
-      this.shots.push(new EnemyShot(pos, Vec.polar(speed, angle + (i - (count - 1) / 2) * spread), C.ORB_DAMAGE));
+      this.shots.push(new EnemyShot(pos, this.shotVelocity('orb', angle + (i - (count - 1) / 2) * spread), C.ORB_DAMAGE));
     }
     this.enemySound('enemy_shoot');
   }
 
   firePattern(pos: Vec, kind: C.Hazard, angle: number, bend = 1): void {
     if (this.deadTimer !== null) return;
-    const speed = kind === 'shard' ? 205 : 175;
-    this.shots.push(new PatternShot(pos, Vec.polar(speed * this.shotSpeed, angle), kind, bend));
+    this.shots.push(new PatternShot(pos, this.shotVelocity(kind, angle), kind, bend));
     this.enemySound('enemy_shoot');
   }
 
   fireRing(pos: Vec, count: number): void {
     if (this.deadTimer !== null) return;
-    const speed = C.ENEMY_BULLET_SPEED * 0.8 * this.shotSpeed;
     const start = rand(0, 360);
     for (let i = 0; i < count; i++) {
-      this.shots.push(new EnemyShot(pos, Vec.polar(speed, start + i * 360 / count), C.ORB_DAMAGE));
+      this.shots.push(new EnemyShot(pos, this.shotVelocity('ring', start + i * 360 / count), C.ORB_DAMAGE));
     }
     this.enemySound('enemy_shoot');
   }
@@ -364,18 +374,18 @@ export class GameScreen extends Screen {
   /** One step of a spiral: `arms` orbs evenly spaced, starting at `angle`. */
   fireSpiral(pos: Vec, angle: number, arms: number): void {
     if (this.deadTimer !== null) return;
-    const speed = C.ENEMY_BULLET_SPEED * 0.75 * this.shotSpeed;
     for (let i = 0; i < arms; i++) {
-      this.shots.push(new EnemyShot(pos, Vec.polar(speed, angle + i * 360 / arms), C.ORB_DAMAGE));
+      this.shots.push(new EnemyShot(pos, this.shotVelocity('spiral', angle + i * 360 / arms), C.ORB_DAMAGE));
     }
     this.enemySound('enemy_shoot');
   }
 
-  /** A wave of slow fireballs: `count` fanning down and outward from each wing of `unit`. */
+  /** A wave of slow fireballs: `count` fanning down and outward from each wing of `unit`.
+   *  These are left hanging in the air, so they don't have to outrun it. */
   fireFireballs(unit: Enemy, count: number): void {
     if (this.deadTimer !== null) return;
     const f = C.BOSS_FIREBALLS;
-    const speed = f.speed * this.shotSpeed;
+    const speed = C.SHOT_SPEEDS.fireball * this.shotSpeed;
     const [inner, outer] = f.fan;
     for (const side of [-1, 1]) {
       const wing = unit.pos.plus(side * unit.rect.w * 0.4, unit.rect.h * 0.15);
@@ -393,10 +403,9 @@ export class GameScreen extends Screen {
 
   fireRocket(pos: Vec, homing = 0): void {
     if (this.deadTimer !== null) return;
-    let direction = this.player.pos.minus(pos);
-    if (direction.lengthSq() === 0) direction = new Vec(0, 1);
-    const vel = direction.unit().times(C.ROCKET_SPEED * this.shotSpeed);
-    this.shots.push(new Rocket(pos, vel, C.ROCKET_DAMAGE, homing));
+    const toPlayer = this.player.pos.minus(pos);
+    const angle = toPlayer.lengthSq() > 0 ? toPlayer.angle() : 90;
+    this.shots.push(new Rocket(pos, this.shotVelocity('rocket', angle), C.ROCKET_DAMAGE, homing));
     this.enemySound('rocket');
   }
 
@@ -882,7 +891,11 @@ export class GameScreen extends Screen {
     const target = playing ? p : null;        // nothing is pulled toward a wreck
     for (const b of this.bullets) b.update(dt);
     for (const m of this.missiles) m.update(dt, this.enemies, this.particles);
-    for (const e of [...this.enemies]) e.update(dt, this);
+    for (const e of [...this.enemies]) {
+      this.turn = { enemy: e, from: e.pos.clone(), dt };
+      e.update(dt, this);
+    }
+    this.turn = null;
     for (const s of [...this.shots]) s.update(dt, this.particles, target);
     for (const r of this.rings) r.update(dt, target);
     for (const u of this.powerups) u.update(dt, target);

@@ -251,7 +251,7 @@ export class Patrol extends Enemy {
     this.pos.y += C.PATROLS[this.kind].speed * dt;
     if (this.kind === 'dart') {
       // Commit to one diagonal attack line.
-      this.pos.x = this.origin + (C.WIDTH - 2 * this.origin) * Math.min(1, this.age / 2.3);
+      this.pos.x = this.origin + (C.WIDTH - 2 * this.origin) * Math.min(1, this.age / C.PATROLS.dart.cross);
     } else if (this.kind === 'swift') {
       this.pos.x = this.origin + 64 * Math.sin(this.age * 4);
     } else {

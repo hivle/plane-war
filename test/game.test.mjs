@@ -11,6 +11,7 @@ const save = await load('save');
 const { GameScreen } = await load('game');
 const { Beam } = await load('leviathan');
 const { Vec } = await load('gfx');
+const { Bullet, EnemyShot, Missile, PatternShot, Rocket } = await load('shots');
 const { buildWave } = await load('waves');
 
 beforeEach(() => {
@@ -137,6 +138,94 @@ test('every kind of enemy in the waves can be spawned', () => {
     game.spawn(kind);
     assert.ok(game.enemies.length > 0, kind);
     for (const enemy of game.enemies) assert.ok(enemy.hp > 0 && enemy.score > 0, kind);
+  }
+});
+
+// ------------------------------------------------------------------ shot speeds ---
+
+test('your shots are faster than the boosted plane, and the heavier the slower', () => {
+  const { lance, bolt, wave, burst, missile } = C.SHOT_SPEEDS;
+  const speeds = [missile, burst, wave, bolt, lance];
+  assert.ok(isSorted(speeds) && new Set(speeds).size === speeds.length);
+  assert.ok(missile >= C.PLAYER_SPEED * C.BOOST_MULT + 50);
+  for (const ammo of ['lance', 'bolt', 'wave', 'burst']) assert.ok(Math.abs(new Bullet(200, 500, 0, ammo).vel.length() - C.SHOT_SPEEDS[ammo]) < 1e-6);
+  // Even sideways out of its pod, a missile starts forward faster than the plane.
+  assert.ok(-new Missile(200, 500, 1).vel.y > C.PLAYER_SPEED * C.BOOST_MULT);
+});
+
+test("the enemy's shots come in bands: fireballs, patterns, orbs, rockets", () => {
+  const { fireball, spiral, ring, blade, ember, shard, orb, rocket } = C.SHOT_SPEEDS;
+  assert.ok(fireball >= 60 && fireball <= 80);
+  const patterns = [spiral, ring, blade, ember, shard];
+  for (const speed of patterns) assert.ok(speed >= 170 && speed <= 210, `${speed}`);
+  assert.ok(orb > Math.max(...patterns) && rocket > orb);
+});
+
+/** Spawns an enemy, lets it fly its course and notes each shot it fires: who fired it, how
+ *  fast it is, and how fast the enemy itself was going that way. (Fireballs are left out:
+ *  they are left hanging behind on purpose.) */
+function shotsOf(game, spawn, seconds) {
+  Object.assign(game, { plan: [], enemies: [], shots: [], wave: 21 });
+  Object.assign(game.player.pos, { x: 60 + 330 * Math.random(), y: C.HEIGHT - 110 });
+  const real = game.shotVelocity.bind(game), found = [];
+  game.shotVelocity = (kind, angle) => {
+    const vel = real(kind, angle), way = vel.unit(), { enemy, from, dt } = game.turn;
+    const own = enemy.pos.minus(from).times(1 / dt);
+    found.push({ kind, enemy, speed: vel.length(), ahead: own.x * way.x + own.y * way.y });
+    return vel;
+  };
+  spawn(game);
+  for (let n = 0; n < seconds * 60 && game.enemies.length; n++) {
+    Object.assign(game, { bullets: [], fireTimer: 1, breakTimer: 1, hitstop: 0 });      // hold fire, and no next wave
+    game.player.invuln = 1;
+    game.update(1 / 60);
+  }
+  return found;
+}
+
+test('no enemy flies as fast as its own shots, on any difficulty', () => {
+  const { WAVES, STAGES, DIFFICULTIES } = C;
+  const kinds = new Set(WAVES.flat().flatMap(({ units }) => Object.keys(units)));
+  for (const quiet of ['darts', 'drones', 'wall', 'carrier', 'kite']) kinds.delete(quiet);     // no aimed fire, or the same as dart
+  for (const difficulty of Object.keys(DIFFICULTIES)) {
+    const check = (name, spawn, seconds = 9) => {
+      const shots = shotsOf(newGame(0, difficulty), spawn, seconds);
+      for (const { kind, enemy, speed, ahead } of shots) {
+        const what = `${difficulty} ${name}: ${kind} at ${speed.toFixed()} from ${enemy.constructor.name} at ${ahead.toFixed()}`;
+        assert.ok(speed >= ahead + C.SHOT_LEAD - 1, what);
+        if (difficulty === 'normal') assert.ok(speed <= C.SHOT_SPEEDS.rocket + 1, what);     // rockets stay the fastest
+      }
+      return shots.length;
+    };
+    for (const kind of kinds) {
+      let fired = 0;
+      for (let n = 0; n < 12; n++) fired += check(kind, (game) => game.spawn(kind));
+      assert.ok(fired > 0, `${kind} never fires`);
+    }
+    for (const { boss } of STAGES) {
+      for (const health of [1, 0.5, 0.2]) {
+        assert.ok(check(boss, (game) => {
+          game.spawnBoss(boss, 1);
+          if (boss !== 'leviathan') game.boss.hp *= health;
+        }, 16) > 0, `${boss} never fires`);
+      }
+    }
+  }
+});
+
+test('the fastest shot on Hard, second loop, still leaves 0.9 s to dodge', () => {
+  const scale = C.DIFFICULTIES.hard.shot_speed * (1 + C.LOOP_SHOT_SPEED);
+  const from = C.HEIGHT / 4, to = C.HEIGHT - 110, particles = { trail() {} };
+  const { rocket, orb, shard, blade, ember } = C.SHOT_SPEEDS;
+  const down = (speed) => [new Vec(200, from), new Vec(0, speed * scale)];
+  const shots = {
+    rocket: new Rocket(...down(rocket), 1), orb: new EnemyShot(...down(orb), 1),
+    shard: new PatternShot(...down(shard), 'shard', 0), blade: new PatternShot(...down(blade), 'blade', 0), ember: new PatternShot(...down(ember), 'ember', 0),
+  };
+  for (const [name, shot] of Object.entries(shots)) {
+    let time = 0;
+    for (; shot.pos.y < to; time += 1 / 60) shot.update(1 / 60, particles, null);
+    assert.ok(time >= 0.9, `${name} takes ${time.toFixed(2)} s`);
   }
 });
 
