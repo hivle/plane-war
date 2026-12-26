@@ -138,7 +138,7 @@ interface Pictures {
   drone: Tex[];
   drone_lit: Tex[];               // off Leviathan's deck: brighter, with a light rim
   drone_rise: Tex[];              // the same, coming up on the lift
-  gunship: Tex[];
+  gunship: Tex[];                 // its hatch, from open to shut
   patrol: Record<C.PatrolKey, Tex[]>;
   flagship: Record<C.FlagshipKey, Tex>;
   boss: Record<C.BossKey, Tex[]>;       // (Leviathan: its core, shutters closed to open)
@@ -263,7 +263,7 @@ export function buildPictures(scene: Phaser.Scene): void {
   const airship = AIRSHIP_RECTS.map((r) => rotate(part(sheet, r), 90));
   IMG.gunship = airship.map((f) => fitWidth(f, C.GUNSHIP.width));
   IMG.patrol = {
-    dreadnought: airship.map((f, i) => dreadnoughtFrame(fitWidth(f, 66), IMG.drone[i % IMG.drone.length])),
+    dreadnought: IMG.drone.map((pod) => dreadnoughtFrame(fitWidth(airship[3], 66), pod)),      // hatch shut: its pods fire
     carrier: [fitWidth(file('boss2'), 86)], warlord: [fitWidth(file('boss3'), 90)],
     dart: [file('dart')], kite: [file('kite')], swift: [file('swift')],
   };

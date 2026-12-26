@@ -5,7 +5,7 @@ import test, { after, beforeEach } from 'node:test';
 import { close, fakeApp, fly, jumpTo, load, seed } from './harness.mjs';
 
 const C = await load('config');
-const { MUSIC_FILES, POWER_KINDS } = await load('assets');
+const { IMG, MUSIC_FILES, POWER_KINDS } = await load('assets');
 const live = await load('live');
 const save = await load('save');
 const { GameScreen } = await load('game');
@@ -116,6 +116,24 @@ test('the wave table is complete and shows each patrol only where it can be seen
     });
   });
   for (const patrol of Object.keys(C.PATROLS)) assert.ok(used.has(patrol), `${patrol} never comes`);
+});
+
+test('a Gunship opens its hatch for each rocket and flies off with it shut', () => {
+  const game = newGame();
+  Object.assign(game, { plan: [], enemies: [] });
+  game.spawn('gunship');
+  const [ship] = game.enemies, frame = () => IMG.gunship.indexOf(ship.image);
+  ship.hp = ship.maxHp = 1e6;
+  let rockets = 0;
+  game.fireRocket = () => { rockets++; };
+  play(game, 30, () => {
+    const before = [rockets, frame()];
+    game.update(1 / 60);
+    if (rockets > before[0]) assert.deepEqual([before[1], frame()], [1, 0]);
+    if (ship.state !== 'hover') assert.equal(frame(), 3);
+    return !ship.alive;
+  });
+  assert.equal(rockets, 5);
 });
 
 test('every wall has a gap the plane fits through', () => {

@@ -375,7 +375,7 @@ export class HowToPlay extends MenuScreen {
       [IMG.fighter, 'FIGHTER', 'DIVES AT YOU - LATER WAVES SHOOT'],
       [IMG.ace, 'ACE', 'FAST SPREAD SHOTS - DROPS A PICK-UP'],
       [IMG.drone[0], 'DRONE', 'WEAVES IN FORMATIONS'],
-      [IMG.gunship[0], 'GUNSHIP', 'FIRES ROCKETS - ESCAPES IF IGNORED'],
+      [IMG.gunship[3], 'GUNSHIP', 'FIRES ROCKETS - ESCAPES IF IGNORED'],
     ];
     let y = box.top + 56;
     for (const [image, name, desc] of rows) {

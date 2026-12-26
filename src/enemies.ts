@@ -154,10 +154,11 @@ export class Drone extends Enemy {
   }
 }
 
-/** Armoured airship from enemy.png - hovers, fires rockets, then escapes upward
- *  if it isn't destroyed in time. Often drops a power-up. */
+const SHUT = 3;                          // the last picture of the Gunship's hatch, 0 is wide open
+
+/** Armoured airship from enemy.png - hovers, opens the hatch in its nose to fire
+ *  rockets, then escapes upward if it isn't destroyed in time. Often drops a power-up. */
 export class Gunship extends Enemy {
-  private anim = new Anim(IMG.gunship, 0.1);
   private state: 'enter' | 'hover' | 'leave' = 'enter';
   private time = 0;
   private rocketTimer = 1.2;
@@ -167,12 +168,18 @@ export class Gunship extends Enemy {
   private startX: number;
 
   constructor(x: number, hp: number) {
-    super(IMG.gunship[0], x, -70, hp);
+    super(IMG.gunship[SHUT], x, -70, hp);
     this.score = C.GUNSHIP.score;
     this.rings = C.GUNSHIP.rings;
     this.drop = C.GUNSHIP.drop;
     this.size = 'large';
     this.startX = x;
+  }
+
+  /** Which picture of the hatch to show: it opens just before each rocket and shuts after it. */
+  private get hatch(): number {
+    const g = C.GUNSHIP, left = this.rocketTimer, since = g.rocket_every - left;
+    return clamp(Math.min(Math.ceil(left / g.hatch_open), Math.floor(since / g.hatch_shut)), 0, SHUT);
   }
 
   update(dt: number, game: GameScreen): void {
@@ -188,7 +195,7 @@ export class Gunship extends Enemy {
       this.spreadTimer -= dt;
       if (this.rocketTimer <= 0) {
         this.rocketTimer = g.rocket_every;
-        game.fireRocket(this.pos.plus(0, 55));
+        game.fireRocket(this.pos.plus(0, 45));
       }
       if (this.spreadTimer <= 0) {
         this.spreadTimer = g.spread_every;
@@ -203,7 +210,7 @@ export class Gunship extends Enemy {
     } else {
       this.pos.y -= 120 * dt;
     }
-    this.setImage(this.anim.update(dt));
+    this.setImage(IMG.gunship[this.hatch]);
     if (this.hp < this.maxHp / 2) {
       this.smokeTimer -= dt;
       if (this.smokeTimer <= 0) {

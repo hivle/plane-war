@@ -136,8 +136,10 @@ export const WALL = { speed: 150, columns: 7, gap: 2, first_x: 33, step: 64 };
 export const DART_BURST = { count: 3, every: 0.28 };              // `darts` in a wave: Darts in quick succession
 export const DRONE = { hp: 3, speed: 160, score: 60, rings: 1, drop: 0.03, width: 32, sway: 60, sway_speed: 2.6 };
 export const GUNSHIP = {
-  hp: 60, speed: 90, score: 1500, rings: 6, drop: 0.6, width: 58, hover_y: 130, hover_time: 10.0,
+  hp: 60, speed: 90, score: 1500, rings: 6, drop: 0.6, width: 58, hover_y: 130,
+  hover_time: 10.4,                   // it leaves just after a rocket, with its hatch shut again
   rocket_every: 2.2, spread_every: 2.6, fireball_every: 3.5,
+  hatch_open: 0.15, hatch_shut: 0.1,  // seconds per picture of the hatch, before and after a rocket
 };
 // Shared by every boss: where it stops after flying in, the invulnerable pause
 // between phases, and the rings it drops. The six flying ones start phase 2 and phase 3
