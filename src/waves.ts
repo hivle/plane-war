@@ -12,7 +12,7 @@ export const isSpawnKind = (kind: string): kind is SpawnKind => SPAWN_KINDS.incl
 export type Plan = [number, SpawnKind][];
 
 /** The enemies of wave n and when they appear, from the table in config.ts (later loops use
- *  it again). Each kind is spread evenly over the wave, so no stretch of it is empty and the
+ *  it again, with more in the thin waves). Each kind is spread evenly over the wave, so no stretch of it is empty and the
  *  mix is the same on every run; the exact moments vary. */
 export function buildWave(n: number): Plan {
   if (n % C.BOSS_EVERY === 0) return [[2.5, 'boss']];
@@ -20,11 +20,15 @@ export function buildWave(n: number): Plan {
   const { len, units } = C.WAVES[stage][n % C.BOSS_EVERY - 1];
   const plan: Plan = [];
   let flagships = 0;
-  for (const [unit, count] of Object.entries(units) as [C.WaveUnit, number][]) {
+  const list = Object.entries(units) as [C.WaveUnit, number][];
+  const total = list.reduce((sum, [, count]) => sum + count, 0);
+  const crowd = n > C.STAGES.length * C.BOSS_EVERY ? Math.max(1, C.LOOP_CROWD * len / total) : 1;
+  for (const [unit, planned] of list) {
     if (unit === 'flagCarrier' || unit === 'flagWarlord') {
       plan.push([len * C.FLAGSHIP.arrive[flagships++], unit]);
       continue;
     }
+    const count = Math.round(planned * crowd);
     // The big and the rare ones give the small fry a moment to arrive first.
     const late = unit === 'gunship' || unit === 'ace' || count < 4;
     const [start, span] = late ? [2.5, len - 3] : [1, len];

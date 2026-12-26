@@ -243,7 +243,9 @@ export const STAGES: { name: string; background: string; music: MusicTrack; boss
   { name: 'STRATOSPHERE', background: 'backgrounds/sky.webp', music: 'stage3', boss: 'leviathan' },
 ];
 export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
-export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed
+export const LOOP_SHOT_SPEED = 0.1;   // ...10% enemy shot speed...
+export const LOOP_CROWD = 2.3;        // ...and fills the thin waves up to this many units a second: the first
+                                      // stages were made for a weak gun
 export type Hazard = 'shard' | 'blade' | 'ember';     // the shots that change pace or curve, see PatternShot
 export const ORB_DAMAGE = 10;
 export const ROCKET_DAMAGE = 15;

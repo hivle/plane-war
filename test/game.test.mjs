@@ -136,6 +136,15 @@ test('a Gunship opens its hatch for each rocket and flies off with it shut', () 
   assert.equal(rockets, 5);
 });
 
+test('the second loop fills up the thin first waves, and never sends less', () => {
+  const round = C.STAGES.length * C.BOSS_EVERY;
+  for (let n = 1; n < round; n++) {
+    if (n % C.BOSS_EVERY === 0) continue;
+    const now = buildWave(n).length, later = buildWave(n + round).length;
+    assert.ok(n < C.BOSS_EVERY ? later >= now * 1.8 : later >= now, `wave ${n}: ${now}, then ${later}`);
+  }
+});
+
 test('every wall has a gap the plane fits through', () => {
   const game = newGame();
   for (let n = 0; n < 30; n++) {
