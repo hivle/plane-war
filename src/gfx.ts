@@ -354,8 +354,8 @@ export function maskOf(t: Tex, threshold = SOLID): Mask {
 
 /** Hit flash: a white silhouette for small enemies; bosses (hit constantly) just
  *  brighten, so they stay recognisable under heavy fire. */
-export function flashOf(t: Tex, boss: boolean): Tex {
-  if (boss) return (t.bossFlash ??= addColor(t, [90, 90, 90]));
+export function flashOf(t: Tex, soft: boolean): Tex {
+  if (soft) return (t.bossFlash ??= addColor(t, [90, 90, 90]));
   return (t.flash ??= tint(t, [255, 255, 255]));
 }
 

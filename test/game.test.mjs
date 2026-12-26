@@ -215,12 +215,13 @@ test('no enemy flies as fast as its own shots, on any difficulty', () => {
   const kinds = new Set(WAVES.flat().flatMap(({ units }) => Object.keys(units)));
   for (const quiet of ['darts', 'drones', 'wall', 'carrier', 'flagCarrier', 'kite']) kinds.delete(quiet);     // no aimed fire, or the same as dart
   for (const difficulty of Object.keys(DIFFICULTIES)) {
+    const { flightSpeed, shotSpeed } = newGame(0, difficulty);
     const check = (name, spawn, seconds = 9) => {
       const shots = shotsOf(newGame(0, difficulty), spawn, seconds);
       for (const { kind, enemy, speed, ahead } of shots) {
         const what = `${difficulty} ${name}: ${kind} at ${speed.toFixed()} from ${enemy.constructor.name} at ${ahead.toFixed()}`;
-        assert.ok(speed >= ahead + C.SHOT_LEAD - 1, what);
-        if (difficulty === 'normal') assert.ok(speed <= C.SHOT_SPEEDS.rocket + 1, what);     // rockets stay the fastest
+        assert.ok(speed >= ahead + C.SHOT_LEAD * flightSpeed - 1, what);
+        assert.ok(speed <= C.SHOT_SPEEDS.rocket * shotSpeed + 1, what);     // rockets stay the fastest
       }
       return shots.length;
     };

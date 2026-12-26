@@ -140,6 +140,11 @@ export class GameScreen extends Screen {
     return this.mods.shot_speed * (1 + C.LOOP_SHOT_SPEED * this.loop);
   }
 
+  /** How fast Fighters and patrols fly. On Easy they are slower, just like the shots; they are never faster. */
+  get flightSpeed(): number {
+    return Math.min(1, this.shotSpeed);
+  }
+
   /** Score for something worth `base`, after the multiplier and difficulty. */
   private points(base: number): number {
     return round(base * this.multiplier * this.mods.score);
@@ -252,23 +257,15 @@ export class GameScreen extends Screen {
     this.bossGhost = this.boss.maxHp;
   }
 
-  /** A drone or a Dart from a bay, a deck or a hangar. */
+  /** A drone or a Dart from a bay, a hangar or from under a Carrier. */
   launchEscort(port: Vec, side: number, dart: boolean, lift = false): void {
     const hp = Math.max(1, round((dart ? C.PATROLS.dart.hp : C.DRONE.hp) * this.enemyHp));
+    const x = clamp(port.x, 40, C.WIDTH - 40);          // drones sway from side to side
     const unit = dart ? new Patrol('dart', port.x, hp)
-      : new Drone(port.x, port.y, hp, side < 0 ? Math.PI : 0, lift);
+      : new Drone(x, port.y, hp, side < 0 ? Math.PI : 0, lift);
     unit.pos.y = port.y;
     unit.sync();
     this.enemies.push(unit);
-  }
-
-  launchDrones(carrier: Enemy, count: number): void {
-    const hp = Math.max(1, round(C.DRONE.hp * this.enemyHp));
-    const deck = carrier.pos.plus(0, carrier.rect.h / 2 - 10);
-    for (let i = 0; i < count; i++) {
-      const x = clamp(deck.x + (i - (count - 1) / 2) * 30, 40, C.WIDTH - 40);
-      this.enemies.push(new Drone(x, deck.y + i * 8, hp, i * 0.6));
-    }
   }
 
   private runDirector(dt: number): void {
@@ -337,13 +334,14 @@ export class GameScreen extends Screen {
   }
 
   /** The velocity of an enemy shot, after the difficulty. If the enemy itself is flying that
-   *  way, the shot is always SHOT_LEAD faster than it, or it would keep up with its own fire. */
+   *  way, the shot is always SHOT_LEAD faster than it (less on Easy, where all is slower), or
+   *  it would keep up with its own fire. */
   private shotVelocity(kind: keyof typeof C.SHOT_SPEEDS, angle: number): Vec {
     const way = Vec.polar(1, angle);
     let speed = C.SHOT_SPEEDS[kind] * this.shotSpeed;
     if (this.turn && this.turn.dt > 0) {
       const moved = this.turn.enemy.pos.minus(this.turn.from);
-      speed = Math.max(speed, (moved.x * way.x + moved.y * way.y) / this.turn.dt + C.SHOT_LEAD);
+      speed = Math.max(speed, (moved.x * way.x + moved.y * way.y) / this.turn.dt + C.SHOT_LEAD * this.flightSpeed);
     }
     return way.times(speed);
   }
@@ -961,22 +959,19 @@ export class GameScreen extends Screen {
 
     const strip = IMG.backgrounds[this.bgIndex];
     const y = Math.round(this.bgY);
-    g.image(strip, ox, y - strip.h + oy);
-    g.image(strip, ox, y + oy);
+    // From above the screen to below it, even while it shakes: a repeating map is just one screen tall.
+    let top = y + oy;
+    while (top > 0) top -= strip.h;
+    for (; top < C.HEIGHT; top += strip.h) g.image(strip, ox, top);
 
     for (const h of this.hulks) h.draw(g, ox, oy);
     if (this.boss instanceof Leviathan) this.drawShipBelow(g, this.boss, ox, oy);
     for (const ring of this.rings) g.image(ring.image, ring.rect.x + ox, ring.rect.y + oy);
     for (const u of this.powerups) g.image(u.image, u.rect.x + ox, u.rect.y + oy);
-    for (const e of this.enemies) {
-      if (e.ground) continue;
-      g.image(e.flash > 0 ? flashOf(e.image, e.size === 'boss') : e.image, e.rect.x + ox, e.rect.y + oy);
-      if (e instanceof StageBoss) e.drawBays(g, ox, oy);
-      if (e instanceof Patrol && e.charge) {
-        g.fillCircle(C.MAGENTA, e.rect.centerx + ox, e.rect.bottom - 3 + oy, 3 + 5 * e.charge, 0.6);
-        g.fillCircle(C.WHITE, e.rect.centerx + ox, e.rect.bottom - 3 + oy, 1 + 2 * e.charge);
-      }
-    }
+    // Carriers go on top of the rest, so what they launch comes out from under them.
+    const carrier = (e: Enemy): boolean => (e instanceof Patrol || e instanceof Flagship) && e.kind === 'carrier';
+    for (const e of this.enemies) if (!carrier(e)) this.drawEnemy(g, e, ox, oy);
+    for (const e of this.enemies) if (carrier(e)) this.drawEnemy(g, e, ox, oy);
     for (const b of this.bullets) g.image(b.image, b.rect.x + ox, b.rect.y + oy);
     for (const m of this.missiles) g.image(m.image, m.rect.x + ox, m.rect.y + oy);
     for (const shot of this.shots) {
@@ -1023,6 +1018,19 @@ export class GameScreen extends Screen {
     }
     if (this.hurtFlash > 0) g.fillRect(C.RED, 0, 0, C.WIDTH, C.HEIGHT, this.hurtFlash / 0.2 * 90 / 255);
     if (this.flash > 0) g.fillRect(C.WHITE, 0, 0, C.WIDTH, C.HEIGHT, Math.min(1, this.flash * 600 / 255));
+  }
+
+  private drawEnemy(g: Painter, e: Enemy, ox: number, oy: number): void {
+    if (e.ground) return;
+    // The big ones only brighten when hit: under steady fire they would turn into a white cut-out.
+    const soft = e.size === 'boss' || e instanceof Flagship;
+    g.image(e.flash > 0 ? flashOf(e.image, soft) : e.image, e.rect.x + ox, e.rect.y + oy);
+    if (e instanceof StageBoss) e.drawBays(g, ox, oy);
+    if (!e.charge) return;
+    for (const { x, y } of e.ports) {
+      g.fillCircle(C.MAGENTA, x + ox, y + oy, 3 + 5 * e.charge, 0.6);
+      g.fillCircle(C.WHITE, x + ox, y + oy, 1 + 2 * e.charge);
+    }
   }
 
   /** The full-screen boss is far below: it goes under everything, with the plane's shadow on it. */

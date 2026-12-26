@@ -38,5 +38,11 @@ export function buildWave(n: number): Plan {
       else for (let k = 0; k < C.DART_BURST.count; k++) plan.push([when + k * C.DART_BURST.every, 'dart']);
     }
   }
+  const walls = plan.filter(([, kind]) => kind === 'wall').map(([when]) => when).sort((a, b) => a - b);
+  const [before, after] = C.VEE.clear;
+  for (const entry of plan) {
+    if (entry[1] !== 'vee') continue;
+    for (const wall of walls) if (entry[0] > wall - before && entry[0] < wall + after) entry[0] = wall + after;
+  }
   return plan.sort((a, b) => a[0] - b[0]);
 }

@@ -4,7 +4,7 @@ import * as C from './config';
 import { Enemy } from './enemies';
 import { Anim } from './entity';
 import type { GameScreen } from './game';
-import { Vec, clamp } from './gfx';
+import { type Tex, Vec, clamp, flashOf } from './gfx';
 import type { Painter } from './painter';
 
 /** What every boss has: a name, three phases separated by short invulnerable breaks, and a
@@ -120,10 +120,11 @@ export class StageBoss extends Boss {
     const opening = left < d.warn;
     const open = clamp((opening ? d.warn - left : d.hold + d.move - since) / d.move, 0, 1);
     const sliding = left < d.slide;
+    const lit = (picture: Tex): Tex => (this.flash > 0 ? flashOf(picture, true) : picture);     // flash with the hull
     IMG.bays[this.key].forEach((pictures, i) => {
       const { x, y } = this.port(i ? 1 : -1);
       const frames = opening && !sliding ? pictures.loaded : pictures.empty;
-      g.imageCentered(frames[Math.round(open * (frames.length - 1))], x + ox, y + oy);
+      g.imageCentered(lit(frames[Math.round(open * (frames.length - 1))]), x + ox, y + oy);
       if (!sliding) return;
       const out = clamp(1 - left / d.slide, 0, 1);         // comes out of the dark, ready to go
       g.imageCentered(darts ? IMG.patrol.dart[0] : IMG.drone[0], x + ox, y + oy + out * d.slide_px, 0.55 + 0.45 * out);

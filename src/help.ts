@@ -119,7 +119,7 @@ export class HowToPlay extends MenuScreen {
   }
 
   private bosses(p: Painter, box: Rect): void {
-    let y = box.top + 34;
+    let y = box.top + 42;
     C.STAGES.forEach((stage, i) => {
       const boss = C.BOSSES[stage.boss];
       p.imageCentered(this.icon(boss.name, stage.boss === 'leviathan' ? IMG.leviathan.icon : IMG.boss[stage.boss][0], 65, 50), box.left + 46, y);

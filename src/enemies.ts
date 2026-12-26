@@ -29,6 +29,16 @@ export class Enemy extends Entity {
     return false;
   }
 
+  /** It is about to fire or launch: 0-1, how close that is. */
+  get charge(): number {
+    return 0;
+  }
+
+  /** Where it glows then. */
+  get ports(): Vec[] {
+    return [];
+  }
+
   /** Returns true when this hit destroys the enemy. */
   damage(amount: number): boolean {
     if (this.invulnerable) return false;
@@ -75,8 +85,8 @@ export class Fighter extends Enemy {
 
   update(dt: number, game: GameScreen): void {
     this.tickFlash(dt);
-    this.pos.x += this.vel.x * dt;
-    this.pos.y += this.vel.y * dt;
+    this.pos.x += this.vel.x * dt * game.flightSpeed;
+    this.pos.y += this.vel.y * dt * game.flightSpeed;
     if (!(this.pos.x > 20 && this.pos.x < C.WIDTH - 20)) {
       this.vel.x = -this.vel.x;
       this.pos.x = clamp(this.pos.x, 20, C.WIDTH - 20);
@@ -230,6 +240,8 @@ export class Gunship extends Enemy {
   }
 }
 
+const LAST_SHOT_Y = 410;                 // a patrol lower than this holds its fire
+
 /** A single pass, with no entrance shield, boss bar or phase breaks. */
 export class Patrol extends Enemy {
   private anim: Anim;
@@ -254,16 +266,26 @@ export class Patrol extends Enemy {
     this.drop = this.small ? C.PATROL_DROP.small : C.PATROL_DROP.big;
   }
 
-  /** A small patrol is about to fire its first shot: 0-1, how close that is. */
+  /** Every patrol glows before its first shot, and a Dreadnought before each rocket. */
   get charge(): number {
-    return this.small && !this.volley ? clamp(1 - this.cooldown / C.NOSE_GLOW, 0, 1) : 0;
+    if ((this.volley && this.kind !== 'dreadnought') || this.pos.y > LAST_SHOT_Y) return 0;
+    return clamp(1 - this.cooldown / (this.small ? C.GLOW.small : C.GLOW.big), 0, 1);
+  }
+
+  get ports(): Vec[] {
+    switch (this.kind) {
+      case 'dreadnought': return [this.pos.plus(this.volley % 2 ? C.POD_OFFSET : -C.POD_OFFSET, 22)];
+      case 'carrier': return [-1, 1].map((side) => this.pos.plus(side * C.CARRIER_BAY.small, 0));
+      case 'warlord': return [this.pos];
+      default: return [new Vec(this.pos.x, this.rect.bottom - 3)];
+    }
   }
 
   update(dt: number, game: GameScreen): void {
     this.tickFlash(dt);
-    this.age += dt;
+    this.age += dt * game.flightSpeed;
     this.setImage(this.anim.update(dt));
-    this.pos.y += C.PATROLS[this.kind].speed * dt;
+    this.pos.y += C.PATROLS[this.kind].speed * dt * game.flightSpeed;
     if (this.kind === 'dart') {
       // Commit to one diagonal attack line.
       this.pos.x = this.origin + (C.WIDTH - 2 * this.origin) * Math.min(1, this.age / C.PATROLS.dart.cross);
@@ -275,14 +297,17 @@ export class Patrol extends Enemy {
     this.sync();
     if (this.rect.top > C.HEIGHT) { this.kill(); return; }
     this.cooldown -= dt;
-    if (this.cooldown > 0 || this.pos.y > 410) return;
+    if (this.cooldown > 0 || this.pos.y > LAST_SHOT_Y) return;
     this.cooldown = 2;
     this.volley++;
     switch (this.kind) {
       case 'dreadnought':
         game.fireRocket(this.pos.plus(this.volley % 2 ? -C.POD_OFFSET : C.POD_OFFSET, 22));
         break;
-      case 'carrier': game.launchDrones(this, 2); this.cooldown = 10; break;
+      case 'carrier':
+        for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * C.CARRIER_BAY.small, 0), side, false);
+        this.cooldown = 10;
+        break;
       case 'warlord': game.fireSpiral(this.pos, this.volley * 24, 7); break;
       case 'dart': game.fireOrbs(this.pos, 1, 0, true); break;
       case 'kite': game.fireFireballs(this, 1); break;
@@ -328,11 +353,20 @@ export class Flagship extends Enemy {
     if (this.state === 'leave' && this.rect.bottom < 0) this.kill();
   }
 
+  /** Only before a launch: a Warlord fires all the time. */
+  get charge(): number {
+    return this.kind === 'carrier' && this.state === 'hover' ? clamp(1 - this.fireTimer / C.GLOW.big, 0, 1) : 0;
+  }
+
+  get ports(): Vec[] {
+    return [-1, 1].map((side) => this.pos.plus(side * C.CARRIER_BAY.big, 10));
+  }
+
   private attack(game: GameScreen): void {
     this.volley++;
     if (this.kind === 'carrier') {
       this.fireTimer = C.FLAGSHIP.carrier_every;
-      for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * 34, 10), side, this.darts);
+      for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * C.CARRIER_BAY.big, 0), side, this.darts);
     } else {
       this.fireTimer = C.FLAGSHIP.warlord_every;
       game.fireSpiral(this.pos, this.volley * 17, 7);

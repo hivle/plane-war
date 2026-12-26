@@ -48,9 +48,8 @@ export function drawHud(g: Painter, game: GameScreen): void {
   if (boss && boss.alive) {
     const armoured = boss.shielded;
     const bar = new Rect(75, 68, 300, 8);
-    const onHull = boss instanceof Leviathan;       // red letters would be lost against its plating
-    if (onHull) g.fillRect(C.PANEL, bar.x - 5, 49, bar.w + 10, 32, 0.6);
-    g.text(boss.name, C.TEXT_TINY, armoured ? C.GREY : onHull ? C.WHITE : C.RED, CX, 58);
+    g.fillRect(C.PANEL, bar.x - 5, 49, bar.w + 10, 32, 0.6);       // the name would be lost against the hull
+    g.text(boss.name, C.TEXT_TINY, armoured ? C.GREY : C.WHITE, CX, 58);
     g.fillRect([40, 40, 55], bar.x, bar.y, bar.w, bar.h);
     g.fillRect(C.WHITE, bar.x, bar.y, Math.round(bar.w * game.bossGhost / boss.maxHp), bar.h);
     g.fillRect(armoured ? C.DARK_GREY : C.RED, bar.x, bar.y, Math.round(bar.w * Math.max(0, boss.hp) / boss.maxHp), bar.h);

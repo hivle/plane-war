@@ -63,6 +63,7 @@ export const SHOT_SPEEDS = {
 };
 // A flying enemy's shot is at least this much faster than the enemy itself, in the
 // direction it is fired. Without this a fast plane would fly along with its own fire.
+// (On Easy the planes, their shots and this are all slowed down together.)
 export const SHOT_LEAD = 90;
 
 // --- Player weapons ---------------------------------------------------------------
@@ -132,7 +133,9 @@ export const FIGHTER = { hp: 8, speed: [170, 230] as const, score: 100, rings: 2
 export const ACE = { hp: 14, score: 500, rings: 3, width: 56, cross_time: 4.5, fire_every: 1.4 };
 // Fighters also come in formation, flying straight. A vee is a leader who shoots and two
 // wingmen; a wall is a row right across the screen with a gap to slip through.
-export const VEE = { speed: 205, side: 58, back: 34 };            // px from the leader to each wingman
+// `clear`: a vee is faster than a wall, so none starts from this long (s) before one to this
+// long after it: they would fly through each other.
+export const VEE = { speed: 205, side: 58, back: 34, clear: [0.4, 1.8] as const };     // side, back: px from the leader to each wingman
 export const WALL = { speed: 150, columns: 7, gap: 2, first_x: 33, step: 64 };
 export const DART_BURST = { count: 3, every: 0.28 };              // `darts` in a wave: Darts in quick succession
 export const DRONE = { hp: 3, speed: 160, score: 60, rings: 1, drop: 0.03, width: 32, sway: 60, sway_speed: 2.6 };
@@ -213,7 +216,7 @@ export const BOSSES = {
   eclipse:  { name: 'ECLIPSE', hp: 1400, about: 'REVERSING SPIRAL BURSTS' },
   blizzard: { name: 'BLIZZARD', hp: 1650, about: 'FIND THE GAP IN THE ICE WALL' },
   furnace:  { name: 'FURNACE', hp: 2000, about: 'RING BURSTS AND DRONE ESCORTS' },
-  phoenix:  { name: 'PHOENIX', hp: 2100, about: 'SWEEPS, ROCKETS AND A BEAM' },
+  phoenix:  { name: 'PHOENIX', hp: 2100, about: 'WING SWEEPS AND A BEAM' },
   leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
 };
 export type BossKey = keyof typeof BOSSES;
@@ -224,12 +227,12 @@ export type FlyerKey = Exclude<BossKey, 'leviathan'>;       // the six ordinary 
  *  plating. `every`: seconds between launches. `darts`: Darts come out instead of drones. */
 export interface Bay { x: number; y: number; w: number; h: number; every: number; darts?: boolean; }
 export const BAYS: Record<FlyerKey, Bay> = {
-  rotor: { x: 58, y: 9, w: 38, h: 52, every: 7 },
+  rotor: { x: 58, y: 14, w: 38, h: 48, every: 7 },
   manta: { x: 71, y: -11, w: 48, h: 42, every: 7, darts: true },
   eclipse: { x: 95, y: -33, w: 38, h: 50, every: 7 },
   blizzard: { x: 85, y: -11, w: 38, h: 50, every: 7 },
-  furnace: { x: 80, y: -38, w: 38, h: 50, every: 5.8 },
-  phoenix: { x: 92, y: -43, w: 48, h: 42, every: 7, darts: true },
+  furnace: { x: 80, y: -42, w: 38, h: 50, every: 5.8 },
+  phoenix: { x: 107, y: -43, w: 48, h: 42, every: 7, darts: true },
 };
 // The doors start to open 1 s before a launch, are open after 0.6 s and shut again as fast,
 // 0.2 s after it. The drone or Dart slides out of the open bay in the last 0.3 s.
@@ -238,7 +241,7 @@ export const BAY_DOORS = { warn: 1.0, move: 0.6, hold: 0.2, slide: 0.3, slide_px
 // `small` ones die when they ram the plane, drop less and burst rather than blow up.
 // `first`: seconds from entering the screen to the first shot.
 export const PATROLS = {
-  dreadnought: { small: false, hp: 38, score: 900, speed: 86, first: 0.8 },
+  dreadnought: { small: false, hp: 38, score: 900, speed: 86, first: 1.4 },
   carrier: { small: false, hp: 32, score: 850, speed: 92, first: 0.7 },
   warlord: { small: false, hp: 36, score: 900, speed: 98, first: 0.7 },
   dart: { small: true, hp: 7, score: 160, speed: 240, first: 0.35, cross: 3.1 },    // seconds from one side to the other
@@ -247,7 +250,8 @@ export const PATROLS = {
 };
 export type PatrolKey = keyof typeof PATROLS;
 export const PATROL_DROP = { small: 0.04, big: 0.3 };
-export const NOSE_GLOW = 0.2;         // a small patrol's nose glows this long before its first shot
+export const GLOW = { small: 0.2, big: 0.3 };     // a patrol glows where it is about to fire from for this long
+export const CARRIER_BAY = { small: 24, big: 34 };     // px from a Carrier's middle to where its drones come out from under it
 export const POD_OFFSET = 44;         // px from the Dreadnought's middle to each propeller pod, which fires its rockets
 
 export type MusicTrack = 'game' | 'menu' | 'stage2' | 'stage3' | 'boss';
