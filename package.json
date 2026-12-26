@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "replay": "node test/replay.mjs"
   },
   "dependencies": {
     "phaser": "^4.3.0"

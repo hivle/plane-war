@@ -12,7 +12,7 @@ sound and input and [Vite](https://vite.dev/) to build.
 
 ## Run it on your own computer
 
-You need [Node.js](https://nodejs.org/) 20 or newer.
+You need [Node.js](https://nodejs.org/) 20.19 or newer.
 
 ```
 npm install        # once
@@ -20,7 +20,12 @@ npm run dev        # play it at the address it prints; reloads as you edit
 npm run build      # make the website in dist/
 npm run offline    # the same game as one file, dist-offline/PlaneWar.html, that plays without internet
 npm run check      # check the code for type errors
+npm test           # play every stage and boss without a browser, and check waves and saves
+npm run replay     # print a fingerprint of a fixed run through each stage
 ```
+
+Use `npm run replay` when tidying code: if nothing in the game was meant to
+change, it prints the same lines before and after.
 
 The website is rebuilt and published automatically on every update to `main`
 (see `.github/workflows/web.yml`). `dist/` is a complete static site: it needs
@@ -132,6 +137,7 @@ src/
   assets.ts       # The list of art and sound files, sound effects and music
   save.ts         # Settings and high scores (browser storage)
   live.ts         # Carries a run over when the games site opens it in a new tab
+test/             # npm test and npm run replay: the real game code, run without a browser
 resources/        # Images, font, music and sound effects (see resources/ASSETS.md)
 ```
 

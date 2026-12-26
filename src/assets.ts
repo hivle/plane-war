@@ -47,7 +47,7 @@ const SFX_FILES = [
 ];
 
 // Share one track so starting Desert Canyon keeps the menu music playing.
-const MUSIC_FILES: Record<C.MusicTrack, string> = {
+export const MUSIC_FILES: Record<C.MusicTrack, string> = {
   game: 'stage1',
   menu: 'stage1',
   stage2: 'stage2', stage3: 'stage3', boss: 'boss',
