@@ -127,8 +127,14 @@ src/
   config.ts       # Every tuning number (speeds, hp, timers, difficulty) in one place
   app.ts          # The stack of screens; only the top one gets input and updates
   game.ts         # The game screen: waves, collisions, scoring, HUD
-  entities.ts     # Player, shots, enemies, bosses, rings, power-ups, explosions
+  entity.ts       # What everything that moves is built on: position, picture, hit mask, animation
+  player.ts       # The player's plane
+  shots.ts        # Everything that is fired, by the player and by enemies
+  enemies.ts      # The ordinary enemies
+  bosses.ts       # The six flying bosses
   leviathan.ts    # The full-screen boss: the ship, its guns, beams and core
+  pickups.ts      # Score rings, coins and power-ups
+  effects.ts      # Explosions, sparks and smoke
   screens.ts      # Menus: main menu, difficulty, stage select, settings, high scores,
                   # how to play, credits, pause, game over
   ui.ts           # The keyboard/mouse menu and its items

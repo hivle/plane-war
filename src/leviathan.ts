@@ -8,11 +8,16 @@
  *  Guns find the ship through game.boss, because a saved run holds only plain values. */
 import * as assets from './assets';
 import { IMG } from './assets';
+import { Boss } from './bosses';
 import * as C from './config';
-import { Boss, Enemy, EnemyShot, Entity, type Particles, type Player, turnTo } from './entities';
+import type { Particles } from './effects';
+import { Enemy } from './enemies';
+import { Entity } from './entity';
 import type { GameScreen } from './game';
 import { Mask, Rect, Vec, clamp, maskOf, rand, rotated } from './gfx';
 import type { Painter } from './painter';
+import type { Player } from './player';
+import { EnemyShot, turnTo } from './shots';
 
 const L = C.LEVIATHAN;
 const CX = C.WIDTH / 2;

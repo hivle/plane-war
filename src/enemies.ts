@@ -1,0 +1,277 @@
+/** The ordinary enemies, and the base class every enemy and boss shares. */
+import { POD_OFFSET } from './arcadeArt';
+import { IMG, type PowerKind } from './assets';
+import * as C from './config';
+import { Anim, Entity } from './entity';
+import type { GameScreen } from './game';
+import { type Tex, Vec, clamp, rand } from './gfx';
+
+/** Base class: hit points, a white hit-flash, score, rings and drops. */
+export class Enemy extends Entity {
+  score = 0;
+  rings = 0;
+  drop = 0;                               // chance of a random power-up (1 = always)
+  guaranteed: PowerKind | null = null;    // a power-up kind this enemy always drops
+  size: 'small' | 'large' | 'boss' = 'small';   // explosion size when destroyed
+  small = false;                          // small planes don't survive ramming the player
+  hp: number;
+  maxHp: number;
+  flash = 0;                              // >0 while the white hit-flash shows
+  private flashCooldown = 0;              // so constant fire flickers instead of staying white
+  ground = false;                         // on the hull below: the plane flies over it, so they never collide
+  escaped = false;                        // left the screen without being destroyed
+
+  constructor(image: Tex, x: number, y: number, hp: number) {
+    super(image, x, y);
+    this.hp = this.maxHp = hp;
+  }
+
+  get invulnerable(): boolean {
+    return false;
+  }
+
+  /** Returns true when this hit destroys the enemy. */
+  damage(amount: number): boolean {
+    if (this.invulnerable) return false;
+    this.hp -= amount;
+    if (this.flashCooldown <= 0) {
+      this.flash = 0.05;
+      this.flashCooldown = 0.14;
+    }
+    return this.hp <= 0;
+  }
+
+  tickFlash(dt: number): void {
+    this.flash = Math.max(0, this.flash - dt);
+    this.flashCooldown = Math.max(0, this.flashCooldown - dt);
+  }
+
+  /** Gone off-screen: no score, rings or drops. */
+  leave(): void {
+    this.escaped = true;
+    this.kill();
+  }
+
+  update(_dt: number, _game: GameScreen): void {}
+}
+
+/** HENRY.png - dives straight down; later waves fire one aimed shot per pass. */
+export class Fighter extends Enemy {
+  private vel: Vec;
+  private fireY: number | null;
+
+  constructor(x: number, hp: number, shoots: boolean) {
+    super(IMG.fighter, x, -30, hp);
+    this.score = C.FIGHTER.score;
+    this.rings = C.FIGHTER.rings;
+    this.drop = C.FIGHTER.drop;
+    this.small = true;
+    this.vel = new Vec(rand(-30, 30), rand(C.FIGHTER.speed[0], C.FIGHTER.speed[1]));
+    this.fireY = shoots ? rand(100, 320) : null;
+  }
+
+  update(dt: number, game: GameScreen): void {
+    this.tickFlash(dt);
+    this.pos.x += this.vel.x * dt;
+    this.pos.y += this.vel.y * dt;
+    if (!(this.pos.x > 20 && this.pos.x < C.WIDTH - 20)) {
+      this.vel.x = -this.vel.x;
+      this.pos.x = clamp(this.pos.x, 20, C.WIDTH - 20);
+    }
+    if (this.fireY !== null && this.pos.y >= this.fireY) {
+      this.fireY = null;
+      game.fireOrbs(this.pos.plus(0, 20), 1, 0, true);
+    }
+    this.sync();
+    if (this.rect.top > C.HEIGHT) this.leave();
+  }
+}
+
+/** A red HENRY that sweeps across the screen firing spreads. Always drops POWER. */
+export class Ace extends Enemy {
+  private direction: number;
+  private time = 0;
+  private fireTimer = 0.8;
+
+  constructor(hp: number, fromLeft: boolean) {
+    super(IMG.ace, fromLeft ? -40 : C.WIDTH + 40, 60, hp);
+    this.score = C.ACE.score;
+    this.rings = C.ACE.rings;
+    this.guaranteed = 'power';
+    this.direction = fromLeft ? 1 : -1;
+  }
+
+  update(dt: number, game: GameScreen): void {
+    this.tickFlash(dt);
+    this.time += dt;
+    const t = Math.min(1, this.time / C.ACE.cross_time);
+    const travel = (C.WIDTH + 80) * t;
+    this.pos.x = this.direction > 0 ? -40 + travel : C.WIDTH + 40 - travel;
+    this.pos.y = 60 + 180 * Math.sin(Math.PI * t);
+    this.fireTimer -= dt;
+    if (this.fireTimer <= 0 && this.pos.x > 0 && this.pos.x < C.WIDTH) {
+      this.fireTimer = C.ACE.fire_every;
+      game.fireOrbs(this.pos.plus(0, 22), 3, 15, true);
+      game.fireFireballs(this, 1);      // and leaves a slow fireball drifting off each wing
+    }
+    this.sync();
+    if (t >= 1) this.leave();
+  }
+}
+
+/** Propeller pod from enemy.png - weaves side to side in formations. */
+export class Drone extends Enemy {
+  private baseX: number;
+  private time = 0;
+  private anim: Anim;
+  private rise = 0;                       // seconds left on the hangar lift: not in the air yet
+
+  /** `lit`: off Leviathan's deck, brighter so it stands out from the hull, and it rides the lift up first. */
+  constructor(x: number, y: number, hp: number, private phase: number, readonly lit = false) {
+    const frames = lit ? IMG.drone_lit : IMG.drone;
+    super(frames[0], x, y, hp);
+    this.anim = new Anim(frames, 0.06);
+    if (lit) {
+      this.rise = C.LEVIATHAN.lift_time;
+      this.ground = true;
+      this.setImage(IMG.drone_rise[0]);
+    }
+    this.score = C.DRONE.score;
+    this.rings = C.DRONE.rings;
+    this.drop = C.DRONE.drop;
+    this.small = true;
+    this.baseX = x;
+  }
+
+  update(dt: number): void {
+    this.tickFlash(dt);
+    if (this.rise > 0) {
+      this.rise -= dt;
+      this.ground = this.rise > 0;
+      const sizes = IMG.drone_rise;
+      this.setImage(sizes[clamp(Math.floor((1 - this.rise / C.LEVIATHAN.lift_time) * sizes.length), 0, sizes.length - 1)]);
+      return;
+    }
+    this.time += dt;
+    this.pos.y += C.DRONE.speed * dt;
+    this.pos.x = this.baseX + C.DRONE.sway * Math.sin(this.time * C.DRONE.sway_speed + this.phase);
+    this.setImage(this.anim.update(dt));
+    if (this.rect.top > C.HEIGHT) this.leave();
+  }
+}
+
+/** Armoured airship from enemy.png - hovers, fires rockets, then escapes upward
+ *  if it isn't destroyed in time. Always drops a power-up. */
+export class Gunship extends Enemy {
+  private anim = new Anim(IMG.gunship, 0.1);
+  private state: 'enter' | 'hover' | 'leave' = 'enter';
+  private time = 0;
+  private rocketTimer = 1.2;
+  private spreadTimer = 2.0;
+  private fireballTimer = 3.0;
+  private smokeTimer = 0;
+  private startX: number;
+
+  constructor(x: number, hp: number) {
+    super(IMG.gunship[0], x, -70, hp);
+    this.score = C.GUNSHIP.score;
+    this.rings = C.GUNSHIP.rings;
+    this.drop = 1;
+    this.size = 'large';
+    this.startX = x;
+  }
+
+  update(dt: number, game: GameScreen): void {
+    this.tickFlash(dt);
+    const g = C.GUNSHIP;
+    if (this.state === 'enter') {
+      this.pos.y += g.speed * dt;
+      if (this.pos.y >= g.hover_y) this.state = 'hover';
+    } else if (this.state === 'hover') {
+      this.time += dt;
+      this.pos.x = clamp(this.startX + 70 * Math.sin(this.time * 0.9), 40, C.WIDTH - 40);
+      this.rocketTimer -= dt;
+      this.spreadTimer -= dt;
+      if (this.rocketTimer <= 0) {
+        this.rocketTimer = g.rocket_every;
+        game.fireRocket(this.pos.plus(0, 55));
+      }
+      if (this.spreadTimer <= 0) {
+        this.spreadTimer = g.spread_every;
+        game.fireOrbs(this.pos.plus(0, 50), 3, 24);
+      }
+      this.fireballTimer -= dt;
+      if (this.fireballTimer <= 0) {
+        this.fireballTimer = g.fireball_every;
+        game.fireFireballs(this, 2);
+      }
+      if (this.time >= g.hover_time) this.state = 'leave';
+    } else {
+      this.pos.y -= 120 * dt;
+    }
+    this.setImage(this.anim.update(dt));
+    if (this.hp < this.maxHp / 2) {
+      this.smokeTimer -= dt;
+      if (this.smokeTimer <= 0) {
+        this.smokeTimer = 0.4;
+        game.smoke(this);
+      }
+    }
+    if (this.state === 'leave' && this.rect.bottom < 0) this.leave();
+  }
+}
+
+/** A single pass, with no entrance shield, boss bar or phase breaks. */
+export class Patrol extends Enemy {
+  private anim: Anim;
+  private age = 0;
+  private cooldown = 1.35;
+  private volley = 0;
+
+  constructor(readonly kind: C.PatrolKey, private origin: number, hp: number) {
+    const frames = IMG.patrol[kind];
+    super(frames[0], origin, -frames[0].h / 2, hp);
+    if (kind === 'dreadnought') {
+      const margin = this.rect.w / 2 + 44;
+      this.origin = clamp(origin, margin, C.WIDTH - margin);
+      this.pos.x = this.origin;
+      this.sync();
+    }
+    this.anim = new Anim(frames, 0.1);
+    this.small = C.PATROLS[kind].hp < 20;
+    this.score = C.PATROLS[kind].score;
+    this.rings = this.small ? 2 : 5;
+    this.drop = this.small ? 0.06 : 0.42;
+  }
+
+  update(dt: number, game: GameScreen): void {
+    this.tickFlash(dt);
+    this.age += dt;
+    this.setImage(this.anim.update(dt));
+    this.pos.y += C.PATROLS[this.kind].speed * dt;
+    if (this.kind === 'dart') {
+      // Commit to one diagonal attack line.
+      this.pos.x = this.origin + (C.WIDTH - 2 * this.origin) * Math.min(1, this.age / 2.3);
+    } else if (this.kind === 'swift') {
+      this.pos.x = this.origin + 64 * Math.sin(this.age * 4);
+    } else {
+      this.pos.x = this.origin + 44 * Math.sin(this.age * 1.5);
+    }
+    this.sync();
+    if (this.rect.top > C.HEIGHT) { this.leave(); return; }
+    this.cooldown -= dt;
+    if (this.cooldown > 0 || this.pos.y > 410) return;
+    this.cooldown = 2;
+    this.volley++;
+    switch (this.kind) {
+      case 'dreadnought':
+        game.fireRocket(this.pos.plus(this.volley % 2 ? -POD_OFFSET : POD_OFFSET, 22));
+        break;
+      case 'carrier': game.launchDrones(this, 2); this.cooldown = 10; break;
+      case 'warlord': game.fireSpiral(this.pos, this.volley * 24, 7); break;
+      case 'dart': game.fireOrbs(this.pos, 1, 0, true); break;
+      case 'kite': game.fireFireballs(this, 1); break;
+      case 'swift': game.fireOrbs(this.pos, 3, 18); break;
+    }
+  }
+}

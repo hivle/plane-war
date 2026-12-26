@@ -1,17 +1,20 @@
 /** The game itself: waves, collisions, scoring, the HUD and screen effects. */
 import { type App, Screen } from './app';
+import type { Ammo, Hazard } from './arcadeArt';
 import * as assets from './assets';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
+import { type Boss, StageBoss } from './bosses';
 import * as C from './config';
-import type { Ammo, Hazard } from './arcadeArt';
-import {
-  Patrol, StageBoss, type Boss, Bullet, Drone, Effect, type Enemy, EnemyShot, Fighter, Ace, Fireball, Gunship, Missile, Particles,
-  Player, PatternShot, POWERUPS, PowerUp, Ring, Rocket, type HitResult, touching, touchingCore,
-} from './entities';
+import { Effect, Particles } from './effects';
+import { Ace, Drone, type Enemy, Fighter, Gunship, Patrol } from './enemies';
+import { touching } from './entity';
 import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round, shadowOf, type Tex } from './gfx';
 import { Beam, Leviathan, LeviathanPart, SinkingHull, overHull } from './leviathan';
 import type { Painter } from './painter';
+import { POWERUPS, PowerUp, Ring } from './pickups';
+import { type HitResult, Player, touchingCore } from './player';
 import { GameOver, PauseMenu } from './screens';
+import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
 import * as site from './site';
 import type { GameEvent } from './ui';
 

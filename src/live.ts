@@ -15,15 +15,16 @@
  *  saved: they are over in a moment. */
 import type { App } from './app';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
+import { Boss, type FlyerKey, StageBoss } from './bosses';
 import { BOSSES, LEVIATHAN, PATROLS, type PatrolKey, type Difficulty, WEAPON_PATTERNS } from './config';
-import {
-  Ace, Anim, Boss, Bullet, Patrol, StageBoss, Drone, type Enemy, EnemyShot, type Entity, Fighter, Fireball, type FlyerKey, Gunship,
-  Missile, PatternShot, PowerUp, Ring, Rocket,
-} from './entities';
+import { Ace, Drone, type Enemy, Fighter, Gunship, Patrol } from './enemies';
+import { Anim, type Entity } from './entity';
 import { GameScreen } from './game';
 import { Vec, headingImage } from './gfx';
 import { Beam, GUN_COUNT, Leviathan, LeviathanPart, SinkingHull } from './leviathan';
+import { PowerUp, Ring } from './pickups';
 import { GameOver } from './screens';
+import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
 import { MILESTONE } from './site';
 
 const LIVE_KEY = 'plane-war-live';
