@@ -1,5 +1,4 @@
 /** The ordinary enemies, and the base class every enemy and boss shares. */
-import { POD_OFFSET } from './arcadeArt';
 import { IMG, type PowerKind } from './assets';
 import * as C from './config';
 import { Anim, Entity } from './entity';
@@ -259,7 +258,7 @@ export class Patrol extends Enemy {
     this.volley++;
     switch (this.kind) {
       case 'dreadnought':
-        game.fireRocket(this.pos.plus(this.volley % 2 ? -POD_OFFSET : POD_OFFSET, 22));
+        game.fireRocket(this.pos.plus(this.volley % 2 ? -C.POD_OFFSET : C.POD_OFFSET, 22));
         break;
       case 'carrier': game.launchDrones(this, 2); this.cooldown = 10; break;
       case 'warlord': game.fireSpiral(this.pos, this.volley * 24, 7); break;

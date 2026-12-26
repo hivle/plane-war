@@ -110,17 +110,14 @@ export abstract class Boss extends Enemy {
   protected abstract attack(dt: number, game: GameScreen): void;
 }
 
-/** The six flying bosses: every one but Leviathan (leviathan.ts). */
-export type FlyerKey = Exclude<C.BossKey, 'leviathan'>;
-
 /** All six fights use the original entry, phase transitions and spinning fireballs. */
-const BAY_OFFSETS: Record<FlyerKey, [number, number]> = {
+const BAY_OFFSETS: Record<C.FlyerKey, [number, number]> = {
   rotor: [57, 8], manta: [69, -10], eclipse: [94, -30],
   blizzard: [90, -18], furnace: [74, -40], phoenix: [90, -35],
 };
 
 export class StageBoss extends Boss {
-  declare readonly key: FlyerKey;
+  declare readonly key: C.FlyerKey;
   private get bayPeriod(): number { return this.key === 'furnace' ? 5.8 : 7; }
   private get launchesDarts(): boolean { return this.key === 'manta' || this.key === 'phoenix'; }
 
@@ -154,7 +151,7 @@ export class StageBoss extends Boss {
   }
 
   private volley = 0;
-  constructor(key: FlyerKey, hp: number) {
+  constructor(key: C.FlyerKey, hp: number) {
     super(key, hp);
     this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
   }

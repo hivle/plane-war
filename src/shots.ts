@@ -1,6 +1,5 @@
 /** Everything that is fired: the player's bolts and missiles, and the enemies' orbs,
  *  patterns, fireballs and rockets. */
-import type { Ammo, Hazard } from './arcadeArt';
 import { IMG } from './assets';
 import * as C from './config';
 import type { Particles } from './effects';
@@ -19,7 +18,7 @@ export class Bullet extends Entity {
 
   private age = 0;
 
-  constructor(x: number, y: number, angle = 0, readonly ammo: Ammo = 'bolt') {
+  constructor(x: number, y: number, angle = 0, readonly ammo: C.Ammo = 'bolt') {
     super(rotated(ammo === 'bolt' ? IMG.shot : IMG.rounds[ammo], -angle, 1), x, y);
     const rad = angle * Math.PI / 180;
     const speed = { bolt: C.BULLET_SPEED, lance: 1000, wave: 640, burst: 540 }[ammo];
@@ -128,7 +127,7 @@ export class EnemyShot extends Entity {
 export class PatternShot extends EnemyShot {
   private age = 0;
 
-  constructor(pos: Vec, vel: Vec, readonly kind: Hazard, private bend = 1) {
+  constructor(pos: Vec, vel: Vec, readonly kind: C.Hazard, private bend = 1) {
     super(pos, vel, C.ORB_DAMAGE, headingImage(IMG.rounds[kind], vel));
   }
 

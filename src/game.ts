@@ -1,6 +1,5 @@
 /** The game itself: waves, collisions, scoring and screen effects. */
 import { type App, Screen } from './app';
-import type { Ammo, Hazard } from './arcadeArt';
 import * as assets from './assets';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
 import { type Boss, StageBoss } from './bosses';
@@ -283,7 +282,7 @@ export class GameScreen extends Screen {
       const volley = Math.floor(this.shotsFired / pattern.length);
       for (const [dx, angle] of pattern) {
         // POWER adds ammo to the existing streams. The starter gun stays classic.
-        let ammo: Ammo = 'bolt';
+        let ammo: C.Ammo = 'bolt';
         if (p.weapon === 5 && dx === 0) ammo = 'lance';
         else if (p.weapon >= 3 && angle !== 0) ammo = 'wave';
         else if (p.weapon >= 4 && Math.abs(dx) === 15) ammo = 'burst';
@@ -327,7 +326,7 @@ export class GameScreen extends Screen {
     this.enemySound('enemy_shoot');
   }
 
-  firePattern(pos: Vec, kind: Hazard, angle: number, bend = 1): void {
+  firePattern(pos: Vec, kind: C.Hazard, angle: number, bend = 1): void {
     if (this.deadTimer !== null) return;
     const speed = kind === 'shard' ? 205 : 175;
     this.shots.push(new PatternShot(pos, Vec.polar(speed * this.shotSpeed, angle), kind, bend));

@@ -15,8 +15,8 @@
  *  saved: they are over in a moment. */
 import type { App } from './app';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
-import { Boss, type FlyerKey, StageBoss } from './bosses';
-import { BOSSES, LEVIATHAN, PATROLS, type PatrolKey, type Difficulty, WEAPON_PATTERNS } from './config';
+import { Boss, StageBoss } from './bosses';
+import { BOSSES, type Difficulty, type FlyerKey, LEVIATHAN, PATROLS, type PatrolKey, WEAPON_PATTERNS } from './config';
 import { Ace, Drone, type Enemy, Fighter, Gunship, Patrol } from './enemies';
 import { Anim, type Entity } from './entity';
 import { GameScreen } from './game';

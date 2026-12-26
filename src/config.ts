@@ -60,6 +60,7 @@ export const WEAPON_PATTERNS: Record<number, [number, number][]> = {
   5: [[-5, 0], [5, 0], [-15, 0], [15, 0], [-20, -7], [20, 7], [0, 0]],
 };
 export const MAX_WEAPON_LEVEL = 5;
+export type Ammo = 'bolt' | 'lance' | 'wave' | 'burst';      // which stream fires what: see firePlayer in game.ts
 export const MISSILE_INTERVAL = 0.55; // seconds between homing-missile pairs
 export const MISSILE_SPEED = 520;
 export const MISSILE_TURN = 5.0;      // radians per second
@@ -182,6 +183,7 @@ export const BOSSES = {
   leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
 };
 export type BossKey = keyof typeof BOSSES;
+export type FlyerKey = Exclude<BossKey, 'leviathan'>;       // the six ordinary bosses
 
 export const PATROLS = {
   dreadnought: { hp: 38, score: 900, speed: 86 },
@@ -192,6 +194,7 @@ export const PATROLS = {
   swift: { hp: 6, score: 200, speed: 210 },
 };
 export type PatrolKey = keyof typeof PATROLS;
+export const POD_OFFSET = 44;         // px from the Dreadnought's middle to each propeller pod, which fires its rockets
 
 export type MusicTrack = 'game' | 'menu' | 'stage2' | 'stage3' | 'boss';
 export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey; patrol: PatrolKey[] }[] = [
@@ -205,6 +208,7 @@ export const STAGES: { name: string; background: string; music: MusicTrack; boss
 ];
 export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
 export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed
+export type Hazard = 'shard' | 'blade' | 'ember';     // the shots that change pace or curve, see PatternShot
 export const ENEMY_BULLET_SPEED = 230;
 export const ROCKET_SPEED = 280;
 export const ORB_DAMAGE = 10;

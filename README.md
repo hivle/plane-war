@@ -143,6 +143,7 @@ src/
   painter.ts      # Drawing: images, text and shapes, redrawn every frame
   gfx.ts          # Preparing pictures (cut, scale, turn, tint) and pixel-perfect hit masks
   assets.ts       # The list of art and sound files, sound effects and music
+  arcadeArt.ts    # Pictures drawn by the code: moving boss parts, coins, shots, the POWER 5 plane
   save.ts         # Settings and high scores (browser storage)
   live.ts         # Carries a run over when the games site opens it in a new tab
 test/             # npm test and npm run replay: the real game code, run without a browser
