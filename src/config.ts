@@ -218,6 +218,22 @@ export const BOSSES = {
 export type BossKey = keyof typeof BOSSES;
 export type FlyerKey = Exclude<BossKey, 'leviathan'>;       // the six ordinary bosses
 
+/** The two bays in each flying boss's wings. x (to both sides) and y are measured from the
+ *  middle of its picture, and the doors are cut out of that picture, so keep them on flat
+ *  plating. `every`: seconds between launches. `darts`: Darts come out instead of drones. */
+export interface Bay { x: number; y: number; w: number; h: number; every: number; darts?: boolean; }
+export const BAYS: Record<FlyerKey, Bay> = {
+  rotor: { x: 58, y: 9, w: 38, h: 52, every: 7 },
+  manta: { x: 71, y: -11, w: 48, h: 42, every: 7, darts: true },
+  eclipse: { x: 95, y: -33, w: 38, h: 50, every: 7 },
+  blizzard: { x: 85, y: -11, w: 38, h: 50, every: 7 },
+  furnace: { x: 80, y: -38, w: 38, h: 50, every: 5.8 },
+  phoenix: { x: 92, y: -43, w: 48, h: 42, every: 7, darts: true },
+};
+// The doors start to open 1 s before a launch, are open after 0.6 s and shut again as fast,
+// 0.2 s after it. The drone or Dart slides out of the open bay in the last 0.3 s.
+export const BAY_DOORS = { warn: 1.0, move: 0.6, hold: 0.2, slide: 0.3, slide_px: 10 };
+
 // `first`: seconds from entering the screen to the first shot.
 export const PATROLS = {
   dreadnought: { hp: 38, score: 900, speed: 86, first: 0.8 },
@@ -233,9 +249,11 @@ export const NOSE_GLOW = 0.2;         // a small patrol's nose glows this long b
 export const POD_OFFSET = 44;         // px from the Dreadnought's middle to each propeller pod, which fires its rockets
 
 export type MusicTrack = 'game' | 'menu' | 'stage2' | 'stage3' | 'boss';
-export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey }[] = [
-  { name: 'DESERT CANYON', background: 'background.jpg', music: 'game', boss: 'rotor' },
-  { name: 'COASTLINE', background: 'backgrounds/reef.webp', music: 'stage2', boss: 'manta' },
+// `tiles`: the map's top and bottom join, so it simply repeats. The others are followed by
+// their own mirror image, or the seam would show.
+export const STAGES: { name: string; background: string; tiles?: boolean; music: MusicTrack; boss: BossKey }[] = [
+  { name: 'DESERT CANYON', background: 'background.jpg', tiles: true, music: 'game', boss: 'rotor' },
+  { name: 'COASTLINE', background: 'backgrounds/reef.webp', tiles: true, music: 'stage2', boss: 'manta' },
   { name: 'NIGHT FRONT', background: 'backgrounds/harbor.webp', music: 'stage3', boss: 'eclipse' },
   { name: 'FROST PASS', background: 'backgrounds/ice.webp', music: 'stage2', boss: 'blizzard' },
   { name: 'ASH RIDGE', background: 'backgrounds/lava.webp', music: 'stage3', boss: 'furnace' },

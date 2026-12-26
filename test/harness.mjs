@@ -79,6 +79,7 @@ Object.assign(IMG, {
   patrol: each(Object.keys(C.PATROLS), (key) => boxes(2, C.PATROLS[key].hp < 20 ? 60 : 88, 100)),
   flagship: { carrier: box(130, 68), warlord: box(130, 62) },
   boss: each(Object.keys(C.BOSSES), (key) => (key === 'leviathan' ? boxes(4, 96, 96) : boxes(8, 410, 230))),
+  bays: each(Object.keys(C.BAYS), () => [0, 1].map(() => ({ loaded: boxes(13, 40, 50), empty: boxes(13, 40, 50) }))),
   leviathan: {
     hull: box(hull_w, hull_h),
     gun: each(['turret', 'dome', 'silo', 'silo_open', 'hangar', 'hangar_open', 'beam', 'beam_hot', 'wreck'], () => box(64, 64)),
@@ -92,7 +93,7 @@ Object.assign(IMG, {
   bullet_hit: boxes(3, 30, 25),
   rocket: box(27, 12),
   missile: box(27, 12),
-  explosion: boxes(16, 72, 72),
+  explosion: boxes(16, 112, 112),
   blast_s: boxes(13, 40, 40),
   blast_l: boxes(13, 110, 110),
   blast_xl: boxes(13, 220, 220),

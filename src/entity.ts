@@ -17,6 +17,10 @@ export class Anim {
   done = false;
   constructor(readonly frames: Tex[], readonly frameTime: number, readonly loop = true) {}
 
+  get image(): Tex {
+    return this.frames[this.index];
+  }
+
   update(dt: number): Tex {
     this.timer += dt;
     while (this.timer >= this.frameTime && !this.done) {

@@ -3,11 +3,11 @@
  *
  *  Files live under resources/ and are listed in resources/ASSETS.md. */
 import type Phaser from 'phaser';
-import { bossFrames, coinFrames, dreadnoughtFrame, evolvedFighter, projectiles } from './arcadeArt';
+import { type BayPictures, bayPictures, bossFrames, coinFrames, dreadnoughtFrame, evolvedFighter, projectiles } from './arcadeArt';
 import * as C from './config';
 import {
-  type Tex, addColor, blank, cover, fitWidth, fromImage, mirroredStrip, outlined, pad, rotate, scale, sub, tex,
-  useTextures,
+  type Tex, addColor, blank, cover, fitWidth, fromImage, mirroredStrip, outlined, pad, rimmed, rotate, scale, sub,
+  tex, useTextures,
 } from './gfx';
 
 declare const __BUILD__: string;
@@ -119,6 +119,11 @@ const BLAST_COLUMNS = [[9, 21], [43, 63], [81, 106], [119, 149], [156, 194], [19
   [274, 308], [316, 348], [357, 387], [398, 426], [439, 464], [483, 503]];
 const BLAST_TOP = 117, BLAST_HEIGHT = 40;
 
+// explosion.png wanders: its 16 frames start low and end up high on the left. This moves each
+// one (px right, px down, at the size shown) so a blast stays where the plane was.
+const BLAST_SHIFTS = [[-1, -14], [-1, -10], [0, -9], [1, -8], [2, -6], [1, -5], [0, -3], [1, -1],
+  [2, 2], [5, 5], [7, 7], [8, 8], [10, 9], [17, 12], [18, 14], [19, 14]];
+
 // The nine 64 px cells of leviathan_parts.png, in order.
 const LEVIATHAN_CELLS = ['turret', 'dome', 'silo', 'silo_open', 'hangar', 'hangar_open', 'beam', 'beam_hot', 'wreck'] as const;
 
@@ -142,6 +147,7 @@ interface Pictures {
   patrol: Record<C.PatrolKey, Tex[]>;
   flagship: Record<C.FlagshipKey, Tex>;
   boss: Record<C.BossKey, Tex[]>;       // (Leviathan: its core, shutters closed to open)
+  bays: Record<C.FlyerKey, BayPictures[]>;      // the left and the right one
   leviathan: { hull: Tex; gun: Record<(typeof LEVIATHAN_CELLS)[number], Tex>; ruin: Tex; icon: Tex };
   rocket: Tex;
   missile: Tex;
@@ -225,10 +231,8 @@ export function buildPictures(scene: Phaser.Scene): void {
   // Each stage scrolls its own map.
   const maps = C.STAGES.map((_, i) => file(`map${i}`));
   IMG.backgrounds = maps.map((m, i) => {
-    const tile = cover(m, W, H);
-    // Desert Canyon's top and bottom already join. The renderer repeats
-    // the tile at its full height, so no reflected copy is needed here.
-    return i === 0 ? tile : mirroredStrip(tile);
+    const strip = cover(m, W, H);
+    return C.STAGES[i].tiles ? strip : mirroredStrip(strip);
   });
   IMG.previews = IMG.backgrounds.map((strip) => scale(sub(strip, 0, 180, W, 255), 300, 170));
   IMG.menu_bg = scale(file('menupicture'), W, H);
@@ -236,8 +240,9 @@ export function buildPictures(scene: Phaser.Scene): void {
   IMG.player = fitWidth(file('plane'), C.PLAYER_WIDTH);
   IMG.flight = flightFrames(file('flight'), IMG.player);
   const pw = IMG.player.w, ph = IMG.player.h;
-  IMG.fighter = fitWidth(file('henry'), C.FIGHTER.width);
-  IMG.ace = addColor(fitWidth(IMG.fighter, C.ACE.width), [110, 0, 0]);   // the red ace
+  const henry = fitWidth(file('henry'), C.FIGHTER.width);
+  IMG.fighter = rimmed(henry);
+  IMG.ace = addColor(fitWidth(henry, C.ACE.width), [110, 0, 0]);   // the red ace
 
   // Player shot: a fast bolt (nose up), so it reads at speed without any animation.
   IMG.shot = file('shot');
@@ -252,8 +257,11 @@ export function buildPictures(scene: Phaser.Scene): void {
 
   const boom = file('explosion');
   const bw = Math.floor(boom.w / 4), bh = Math.floor(boom.h / 4);
-  IMG.explosion = [];
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) IMG.explosion.push(scale(sub(boom, c * bw, r * bh, bw, bh), 72, 72));
+  IMG.explosion = BLAST_SHIFTS.map(([x, y], i) => {
+    const { canvas, ctx } = blank(112, 112);      // room to move a 72 px frame
+    ctx.drawImage(scale(sub(boom, i % 4 * bw, Math.floor(i / 4) * bh, bw, bh), 72, 72).canvas, 20 + x, 20 + y);
+    return tex(canvas);
+  });
 
   // Everything cut from the enemy.png sheet.
   const sheet = file('enemy');
@@ -264,13 +272,20 @@ export function buildPictures(scene: Phaser.Scene): void {
   IMG.gunship = airship.map((f) => fitWidth(f, C.GUNSHIP.width));
   IMG.patrol = {
     dreadnought: IMG.drone.map((pod) => dreadnoughtFrame(fitWidth(airship[3], 66), pod)),      // hatch shut: its pods fire
-    carrier: [fitWidth(file('boss2'), 86)], warlord: [fitWidth(file('boss3'), 90)],
+    carrier: [rimmed(fitWidth(file('boss2'), 86))], warlord: [rimmed(fitWidth(file('boss3'), 90))],
     dart: [file('dart')], kite: [file('kite')], swift: [file('swift')],
   };
-  IMG.flagship = { carrier: fitWidth(file('boss2'), C.FLAGSHIP.width), warlord: fitWidth(file('boss3'), C.FLAGSHIP.width) };
-  IMG.boss = {} as Record<C.BossKey, Tex[]>;
+  IMG.flagship = {
+    carrier: rimmed(fitWidth(file('boss2'), C.FLAGSHIP.width)),
+    warlord: rimmed(fitWidth(file('boss3'), C.FLAGSHIP.width)),
+  };
+  IMG.boss = {} as Pictures['boss'];
+  IMG.bays = {} as Pictures['bays'];
   for (const key of Object.keys(C.BOSSES) as C.BossKey[]) {
-    if (key !== 'leviathan') IMG.boss[key] = bossFrames(key, file(key));
+    if (key === 'leviathan') continue;
+    const hull = file(key), bay = C.BAYS[key];
+    IMG.boss[key] = bossFrames(key, hull);
+    IMG.bays[key] = bayPictures(hull, bay, bay.darts ? IMG.patrol.dart[0] : IMG.drone[0]);
   }
   const core = file('leviathan_core');
   IMG.boss.leviathan = [0, 1, 2, 3].map((i) => sub(core, i * 96, 0, 96, 96));

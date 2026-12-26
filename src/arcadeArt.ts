@@ -1,6 +1,6 @@
 /** Pictures drawn by the code: the POWER 5 plane, coins, the moving parts of the flying
  *  bosses, and the shots. Each frame is made once, so play only swaps finished pictures. */
-import { type FlyerKey, POD_OFFSET } from './config';
+import { type Bay, type FlyerKey, POD_OFFSET } from './config';
 import { type Tex, blank, tex } from './gfx';
 
 const TAU = Math.PI * 2;
@@ -308,6 +308,59 @@ export function bossFrames(key: FlyerKey, base: Tex): Tex[] {
     MOVING_PARTS[key]({ c: ctx, index, phase, pulse: (1 - Math.cos(phase)) / 2 });
     return tex(canvas);
   });
+}
+
+// --------------------------------------------------------------- boss bays ---
+
+const DOOR_STEPS = 12;
+
+/** One of a boss's bays, from shut to wide open. The doors are the wing itself: two pieces cut
+ *  out of the boss's picture that slide apart, so a shut bay is only a seam in the paint.
+ *  `side`: -1 is the left wing. `cargo` waits inside in the dark. */
+function bayFrames(hull: Tex, bay: Bay, side: number, cargo: Tex | null): Tex[] {
+  const { w, h } = bay, half = w / 2;
+  const left = Math.floor(hull.w / 2) + side * bay.x - half, top = Math.floor(hull.h / 2) + bay.y - h / 2;
+  const inset = (y: number): number => Math.max(0, 5 - Math.min(y, h - 1 - y));       // the cut corners
+  return Array.from({ length: DOOR_STEPS + 1 }, (_, step) => {
+    const { canvas, ctx } = blank(w, h);
+    const slid = Math.round(half * step / DOOR_STEPS);        // how far each door has moved
+    if (slid) {
+      for (let y = 0; y < h; y++) rect(ctx, y < 7 ? '#04050a' : '#10131f', inset(y), y, w - 2 * inset(y), 1);
+      for (let y = 10; y < h - 4; y += 8) rect(ctx, '#1d2233', 3, y, w - 6, 1);           // ribs
+      if (cargo) {
+        ctx.drawImage(cargo.canvas, Math.floor((w - cargo.w) / 2), Math.floor((h - cargo.h) / 2));
+        ctx.globalCompositeOperation = 'source-atop';
+        rect(ctx, 'rgba(4,6,14,0.45)', 0, 0, w, h);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      for (let y = 0; y < h; y++) {                           // the doors, line by line
+        const from = inset(y), wide = half - slid - from;
+        if (wide <= 0) continue;
+        ctx.drawImage(hull.canvas, left + from + slid, top + y, wide, 1, from, y, wide, 1);
+        ctx.drawImage(hull.canvas, left + half, top + y, wide, 1, half + slid, y, wide, 1);
+      }
+    }
+    // Dark edges where the doors meet, and the frame round the bay.
+    if (slid < half) {
+      rect(ctx, '#0c0e18', half - slid - 1, 1, 1, h - 2);
+      rect(ctx, slid ? '#0c0e18' : 'rgba(255,255,255,0.3)', half + slid, 1, 1, h - 2);
+    }
+    for (let y = 0; y < h; y++) {
+      const from = inset(y), wide = y === 0 || y === h - 1 ? w - 2 * from : 1;
+      rect(ctx, '#0c0e18', from, y, wide, 1);
+      rect(ctx, '#0c0e18', w - from - wide, y, wide, 1);
+    }
+    ctx.globalCompositeOperation = 'destination-in';          // nothing sticks out past the wing
+    ctx.drawImage(hull.canvas, left, top, w, h, 0, 0, w, h);
+    return tex(canvas);
+  });
+}
+
+export interface BayPictures { loaded: Tex[]; empty: Tex[]; }
+
+/** Both bays of a boss, left then right, with a drone or Dart inside and without. */
+export function bayPictures(hull: Tex, bay: Bay, cargo: Tex): BayPictures[] {
+  return [-1, 1].map((side) => ({ loaded: bayFrames(hull, bay, side, cargo), empty: bayFrames(hull, bay, side, null) }));
 }
 
 // -------------------------------------------------------------------- shots ---

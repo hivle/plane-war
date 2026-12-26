@@ -3,8 +3,9 @@ import { type App, Screen } from './app';
 import * as assets from './assets';
 import { IMG, POWER_KINDS } from './assets';
 import * as C from './config';
+import { Anim } from './entity';
 import { GameScreen } from './game';
-import { Rect, fitBox, rand, type Tex } from './gfx';
+import { Rect, fitBox, rand, randInt, type Tex } from './gfx';
 import type { Painter } from './painter';
 import { POWERUPS } from './pickups';
 import * as save from './save';
@@ -17,26 +18,35 @@ const CX = C.WIDTH / 2;
 
 /** Menu background: the title picture with enemy planes drifting past. */
 class Backdrop {
-  private flyers: { x: number; y: number; vx: number; vy: number; image: Tex }[] = [];
+  private flyers: { x: number; y: number; vx: number; vy: number; anim: Anim }[] = [];
   private timer = 0.5;
+
+  /** What flies past: mostly small planes, now and then a big one. */
+  private static kinds(): Tex[][] {
+    const { fighter, ace, drone, patrol, flagship } = IMG;
+    return [[fighter], [fighter], [fighter], drone, drone, drone, [ace], [ace], patrol.dart, patrol.dart,
+      patrol.swift, patrol.swift, patrol.kite, patrol.kite, [flagship.carrier], [flagship.warlord]];
+  }
 
   update(dt: number): void {
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = rand(1.8, 3.5);
-      const image = Math.random() < 0.5 ? IMG.fighter : IMG.drone[0];
-      this.flyers.push({ x: rand(30, C.WIDTH - 30), y: -60, vx: rand(-20, 20), vy: rand(70, 120), image });
+      const kinds = Backdrop.kinds();
+      const anim = new Anim(kinds[randInt(0, kinds.length - 1)], 0.06);
+      this.flyers.push({ x: rand(30, C.WIDTH - 30), y: -60, vx: rand(-20, 20), vy: rand(70, 120), anim });
     }
     for (const f of this.flyers) {
       f.x += f.vx * dt;
       f.y += f.vy * dt;
+      f.anim.update(dt);
     }
     this.flyers = this.flyers.filter((f) => f.y < C.HEIGHT + 60);
   }
 
   draw(p: Painter): void {
     p.image(IMG.menu_bg, 0, 0);
-    for (const f of this.flyers) p.imageCentered(f.image, f.x, f.y);
+    for (const f of this.flyers) p.imageCentered(f.anim.image, f.x, f.y);
     p.dim(90);
   }
 }

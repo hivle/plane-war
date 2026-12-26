@@ -259,6 +259,14 @@ export function outlined(src: Tex, color: RGB): Tex {
   return tex(canvas);
 }
 
+/** A dark plane with a faint light rim, so it stands out from a dark map. The rim is only
+ *  for show: the hit mask is the plane without it. */
+export function rimmed(src: Tex): Tex {
+  const out = outlined(src, [150, 165, 185]);
+  out.masks = new Map([[SOLID, maskOf(pad(src, out.w, out.h))]]);
+  return out;
+}
+
 /** Turned copy: `degrees` anticlockwise, on a canvas grown to fit, no smoothing.
  *  Quarter turns are exact; other angles use pygame's fixed-point method, so turned
  *  sprites (rockets, angled shots) match the original Python version pixel for pixel. */
@@ -328,8 +336,10 @@ export function headingImage(base: Tex, vel: Vec): Tex {
   return rotated(base, -vel.angle());
 }
 
+const SOLID = 127;              // a pixel more opaque than this can be hit
+
 /** Collision mask for a picture: the pixels more opaque than `threshold`. Made once. */
-export function maskOf(t: Tex, threshold = 127): Mask {
+export function maskOf(t: Tex, threshold = SOLID): Mask {
   t.masks ??= new Map();
   let m = t.masks.get(threshold);
   if (!m) {

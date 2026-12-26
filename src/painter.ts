@@ -65,8 +65,8 @@ export class Painter {
   }
 
   /** Draw a picture centred on (cx, cy). */
-  imageCentered(t: Tex, cx: number, cy: number): void {
-    this.image(t, Math.round(cx) - Math.floor(t.w / 2), Math.round(cy) - Math.floor(t.h / 2));
+  imageCentered(t: Tex, cx: number, cy: number, shade = 1): void {
+    this.image(t, Math.round(cx) - Math.floor(t.w / 2), Math.round(cy) - Math.floor(t.h / 2), shade);
   }
 
   // ------------------------------------------------------------------ text ---

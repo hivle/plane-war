@@ -10,8 +10,8 @@ import type { Painter } from './painter';
 /** What the six flying bosses share: they fly in (can't be hurt yet), have three phases
  *  separated by short invulnerable breaks, drop a pickup for every 8% of health lost
  *  (in game.ts), smoke when badly damaged and breathe waves of slow fireballs from
- *  both wings. Subclasses add move() and attack(). Leviathan keeps the health, phases
- *  and breaks but has its own update() and lootStep. */
+ *  both wings. Each kind adds its attack(). Leviathan keeps the health, phases and
+ *  breaks but has its own update() and lootStep. */
 export abstract class Boss extends Enemy {
   name: string;
   entering = true;
@@ -110,16 +110,6 @@ export abstract class Boss extends Enemy {
   protected abstract attack(dt: number, game: GameScreen): void;
 }
 
-/** The two bays in each boss's wings: where they are (x to both sides), seconds between
- *  launches, and whether Darts come out instead of drones. */
-const BAYS: Record<C.FlyerKey, { x: number; y: number; every: number; darts?: boolean }> = {
-  rotor: { x: 57, y: 8, every: 7 },
-  manta: { x: 69, y: -10, every: 7, darts: true },
-  eclipse: { x: 94, y: -30, every: 7 },
-  blizzard: { x: 90, y: -18, every: 7 },
-  furnace: { x: 74, y: -40, every: 5.8 },
-  phoenix: { x: 90, y: -35, every: 7, darts: true },
-};
 const JEWEL = { x: 97, y: 24 };       // PHOENIX's red wing jewels, which its beam comes from
 
 /** The six flying bosses: the same entry, phase breaks and spinning fireballs, each with
@@ -136,33 +126,24 @@ export class StageBoss extends Boss {
   }
 
   private port(side: number): Vec {
-    const { x, y } = BAYS[this.key];
+    const { x, y } = C.BAYS[this.key];
     return this.pos.plus(x * side, y);
   }
 
   drawBays(g: Painter, ox: number, oy: number): void {
-    const { every, darts } = BAYS[this.key];
-    const left = this.timers.bay;
-    const elapsed = every - left;
-    const opening = left < 1;
-    const open = clamp((opening ? 1 - left : 0.82 - elapsed) / 0.6, 0, 1);
-    const shutter = Math.round(21 * (1 - open));
-    for (const side of [-1, 1]) {
-      const center = this.port(side);
-      const x = Math.round(center.x + ox), y = Math.round(center.y + oy);
-      g.fillRect([24, 24, 34], x - 23, y - 28, 46, 56);
-      g.fillRect([6, 9, 16], x - 21, y - 26, 42, 52);
-      if (opening) g.imageCentered(darts ? IMG.patrol.dart[0] : IMG.drone[0], x, y);
-      for (const dir of [-1, 1]) {
-        const edge = dir < 0 ? x - 21 : x + 21 - shutter;
-        if (shutter) {
-          g.fillRect([66, 72, 81], edge, y - 26, shutter, 52);
-          for (let i = -24; i <= 24; i += 8) g.fillRect([40, 46, 53], edge, y + i, shutter, 2);
-          g.fillRect([128, 136, 138], dir < 0 ? edge + shutter - 1 : edge, y - 25, 1, 50);
-        }
-        g.fillRect(open > 0 ? C.ORANGE : [130, 143, 143], x + dir * 17 - 3, y + 24, 6, 3);
-      }
-    }
+    const { every, darts } = C.BAYS[this.key], d = C.BAY_DOORS;
+    const left = this.timers.bay, since = every - left;
+    const opening = left < d.warn;
+    const open = clamp((opening ? d.warn - left : d.hold + d.move - since) / d.move, 0, 1);
+    const sliding = left < d.slide;
+    IMG.bays[this.key].forEach((pictures, i) => {
+      const { x, y } = this.port(i ? 1 : -1);
+      const frames = opening && !sliding ? pictures.loaded : pictures.empty;
+      g.imageCentered(frames[Math.round(open * (frames.length - 1))], x + ox, y + oy);
+      if (!sliding) return;
+      const out = clamp(1 - left / d.slide, 0, 1);         // comes out of the dark, ready to go
+      g.imageCentered(darts ? IMG.patrol.dart[0] : IMG.drone[0], x + ox, y + oy + out * d.slide_px, 0.55 + 0.45 * out);
+    });
   }
 
   protected move(dt: number): void {
@@ -180,8 +161,10 @@ export class StageBoss extends Boss {
   protected attack(_dt: number, game: GameScreen): void {
     const t = this.timers, p = this.phase;
     if (t.bay <= 0) {
-      const { every, darts } = BAYS[this.key];
-      for (const side of [-1, 1]) game.launchEscort(this.port(side), side, darts === true);
+      const { every, darts } = C.BAYS[this.key];
+      for (const side of [-1, 1]) {
+        game.launchEscort(this.port(side).plus(0, C.BAY_DOORS.slide_px), side, darts === true);
+      }
       t.bay = every;
     }
     if (t.main <= 0) {
