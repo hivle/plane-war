@@ -183,6 +183,7 @@ export const LEVIATHAN = {
   door_warn: 0.6, door_hold: 0.5,     // silos and hangars open, wait, launch, and shut again
   lift_time: 0.4,                     // drones ride up out of the open hangar for this long
   silo_homing: 0.9,                   // seconds a silo's rocket steers for
+  beam_last: 3.4,                     // seconds between beams with one projector left: time to shoot back at it
   beam_warn: 1.0, beam_fire: 1.0, beam_width: 34, beam_damage: 20,
   shutters_open: 7, shutters_shut: 1.8, shutter_time: 0.5,      // the core hides now and then
   vent_warn: 0.9, vent_range: 105, vent_damage: 20,    // it burns off a plane that hugs it, after a warning

@@ -343,6 +343,22 @@ test('Leviathan carries over in the middle of a beam', () => {
   checkCarriesOver(game);
 });
 
+test("Leviathan's last beam projector leaves time to shoot back at it", () => {
+  const game = atSection(3);
+  assert.ok(play(game, 20, () => !game.boss.moving));
+  const guns = game.enemies.filter((enemy) => enemy.kind);
+  for (const gun of guns.slice(1)) gun.kill();
+  assert.equal(guns[0].kind, 'beam');
+  guns[0].hp = 1e6;
+  play(game, 5);
+  let safe = 0;
+  play(game, 34, () => {
+    if (!game.shots.some((shot) => shot instanceof Beam && !shot.harmless)) safe += 1;
+    return false;
+  });
+  assert.ok(safe / (34 * 60) > 0.65, `only ${(safe / 2040).toFixed(2)} of the time`);
+});
+
 test('every number of the game screen is saved, or is only for show', () => {
   // Sound and screen effects that are over in a moment, and two that loading works out itself.
   const notSaved = ['hitstop', 'shake', 'flash', 'hurtFlash', 'muzzle', 'hitSoundTimer', 'enemySoundTimer', 'milestone', 'startStage'];

@@ -157,12 +157,14 @@ export class Leviathan extends Boss {
       game.sectionCleared(this, this.section);
       return;
     }
-    this.tempo = 1 + L.haste * (1 - guns.length / L.sections[this.section].guns.length);
     const beams = guns.filter((gun) => gun.kind === 'beam');
+    // One projector alone keeps calm: the only place to shoot it from is right in its beam.
+    const alone = beams.length === 1;
+    this.tempo = alone && guns.length === 1 ? 1 : 1 + L.haste * (1 - guns.length / L.sections[this.section].guns.length);
     if (!beams.length) return;
-    this.timers.beam -= dt * this.tempo;
+    this.timers.beam -= alone ? dt : dt * this.tempo;
     if (this.timers.beam > 0) return;
-    this.timers.beam = L.guns.beam.every;
+    this.timers.beam = alone ? L.beam_last : L.guns.beam.every;
     for (let i = 0; i < BEAM_ORDER.length; i++) {       // skip turns whose projectors are all gone
       const turn = BEAM_ORDER[this.beat++ % BEAM_ORDER.length];
       const firing = beams.filter((gun) => turn.includes(Math.sign(gun.pos.x - CX)));
