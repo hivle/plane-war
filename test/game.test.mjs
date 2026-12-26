@@ -336,6 +336,52 @@ test('fireballs swirl clockwise from the right wing and the other way from the l
   }
 });
 
+test('a lobbed fireball rolls the way it flies, and a ring of them all turn the same way', () => {
+  const game = newGame();
+  game.player.pos.set(225, 600);
+  game.lobFireballs(new Vec(225, 100), 3, 28);
+  for (const ball of game.shots) if (Math.abs(ball.vel.x) > 1) assert.equal(turning(ball), Math.sign(ball.vel.x));
+  for (const swirl of [1, -1]) {
+    game.shots = [];
+    game.fireSwirl(new Vec(225, 100), 8, swirl);
+    assert.deepEqual(game.shots.map(turning), Array(8).fill(swirl));
+  }
+});
+
+test('fireballs come in the waves of every stage, from every boss and all along Leviathan', () => {
+  const seen = (game, seconds) => {
+    game.player.invuln = 1e6;
+    return play(game, seconds, () => {
+      if (game.boss) game.boss.hp = game.boss.maxHp;
+      return game.shots.some((shot) => shot instanceof Fireball);
+    });
+  };
+  for (const [stage, { name, boss }] of C.STAGES.entries()) {
+    const waves = stage ? [1, 2, 3, 4] : [3, 4];          // nothing shoots in the first two waves of all
+    for (const wave of waves) {
+      const number = stage * C.BOSS_EVERY + wave;
+      const flown = [1, 2, 3, 4].filter(() => {
+        const game = newGame(stage);
+        jumpTo(game, number);
+        return seen(game, 30) && game.wave === number;
+      });
+      assert.ok(flown.length >= 2, `${flown.length} of 4 times in ${name}, wave ${wave}`);
+    }
+    if (boss === 'leviathan') continue;
+    const game = newGame(stage);
+    Object.assign(game, { plan: [], enemies: [] });
+    game.spawnBoss(boss, 1);
+    assert.ok(seen(game, 12), `none from ${boss}`);
+  }
+  for (const section of C.LEVIATHAN.sections.keys()) {
+    const game = atSection(section);
+    for (const enemy of game.enemies) enemy.hp = enemy.maxHp = 1e6;
+    assert.ok(play(game, 20, () => !game.boss.moving));
+    game.shots = [];
+    assert.ok(play(game, 12, () => game.shots.some((shot) => shot instanceof Fireball)), `none in section ${section}`);
+  }
+});
+
 test('only the round middle of a fireball hurts, whatever way it is turned', () => {
   for (const swirl of [1, -1]) {
     const ball = new Fireball(new Vec(200, 200), new Vec(0, 70), 1, swirl);
@@ -486,7 +532,9 @@ test('a saved run with an unknown kind of enemy is refused', () => {
 
 test("a run carries over while a bomb's ring spreads, and while Leviathan's wreck sinks", () => {
   const game = newGame(3);
-  play(game, 12);
+  play(game, 10);
+  const { pos } = game.player;
+  assert.ok(play(game, 20, () => game.enemies.some((e) => e.pos.y > 50 && e.pos.distSq(pos) < 150 ** 2)));
   game.player.bombs = 1;
   game.bombLockout = 0;
   game.bomb();

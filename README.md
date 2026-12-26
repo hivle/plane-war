@@ -66,7 +66,7 @@ against up to about half a minute for the others. The ship is wider than the
 screen and nearly four screens long. You fly over it, so touching the hull does
 no harm. It slides down the screen and stops at five sections:
 
-1. **Bow Guns**: two turrets and an orb dome.
+1. **Bow Guns**: two turrets and a dome that fires rings and spirals of orbs, and rings of slow fireballs.
 2. **Broadside**: three turrets and two missile silos that open before they fire.
 3. **Flight Deck**: two hangars that launch drones (darts once badly damaged), a dome and a turret.
 4. **Beam Battery**: three beam projectors and two turrets. A thin line flickers
@@ -108,7 +108,10 @@ adds gold bursts that damage nearby enemies on impact.
 Level five evolves the white fighter with forward winglets, split wings,
 twin blue engines and a center lance on every volley.
 Watch for red shards that accelerate, curved crescents, and
-embers that stall briefly before surging forward.
+embers that stall briefly before surging forward. Small spinning fireballs turn
+up on every stage, from every boss and along the whole of Leviathan: they are
+slow and hang in the air, so the longer you wait, the less room is left. They
+roll as they fly, so the faster ones of Hard and later loops spin faster too.
 
 ## Settings and saves
 

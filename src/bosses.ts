@@ -58,6 +58,7 @@ export class StageBoss extends Boss {
   private angle = 0;              // sweep position; integrated so speed changes don't jump
   private fireballTimer = C.BOSS_FIREBALLS.first;
   private volley = 0;
+  private bursts = 0;             // MANTA and ECLIPSE: how many times the second attack has come
   private beams = 0;              // PHOENIX: how many times phase 3 has called for its beam or rockets
   private still = 0;              // seconds left holding still, so a beam stays on its wing
 
@@ -179,7 +180,9 @@ export class StageBoss extends Boss {
           break;
         }
         case 'furnace':
-          for (let j = 0; j < 10 + p * 2; j++) {
+          // Pairs of ember rings, one from each wing. Every other pair ends in slow fireballs.
+          if (n % 4 === 3) game.fireSwirl(this.pos.plus(wing, 8), 8 + p * 2, 1);
+          else for (let j = 0; j < 10 + p * 2; j++) {
             game.firePattern(this.pos.plus(n % 2 ? wing : -wing, 8), 'ember', 360 * j / (10 + p * 2) + n * 11);
           }
           t.main = n % 2 ? 2.1 : 0.48;
@@ -205,9 +208,13 @@ export class StageBoss extends Boss {
           if (p > 1) game.fireRocket(this.pos.plus(side * 36, 0));
         }
         break;
-      case 'manta': game.fireRing(this.muzzle, 8 + 2 * p); break;
+      case 'manta':
+        if (this.bursts++ % 2) game.fireSwirl(this.muzzle, 6 + 2 * p, this.bursts % 4 ? 1 : -1);
+        else game.fireRing(this.muzzle, 8 + 2 * p);
+        break;
       case 'eclipse':
-        for (const side of [-1, 1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
+        if (this.bursts++ % 2) game.fireSwirl(this.muzzle, 6 + 2 * p, this.bursts % 4 ? 1 : -1);
+        else for (const side of [-1, 1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
         break;
       case 'blizzard': if (p > 2) game.fireRocket(this.muzzle); break;
       case 'furnace': game.fireOrbs(this.muzzle, 3 + p, 14, true); break;

@@ -130,6 +130,7 @@ export const MAX_RINGS = 24;          // beyond this, rings pay out instantly
 // --- Enemies ---------------------------------------------------------------------
 // hp, speed (px/s), score, rings dropped, power-up drop chance
 export const FIGHTER = { hp: 8, speed: [170, 230] as const, score: 100, rings: 2, drop: 0.03, width: 56 };
+export const LOBS = 0.4;              // chance that the one shot of a Fighter or Dart is a slow fireball
 export const ACE = { hp: 14, score: 500, rings: 3, width: 56, cross_time: 4.5, fire_every: 1.4 };
 // Fighters also come in formation, flying straight. A vee is a leader who shoots and two
 // wingmen; a wall is a row right across the screen with a gap to slip through.
@@ -153,8 +154,8 @@ export const BOSS = {
   low_health: 70,                     // its phase 3 drops REPAIR to a plane with less than this
   phases: [0.6, 0.3] as const, sweep: [0.6, 0.85, 1.15] as const,
 };
-// Every boss also breathes waves of slow, spinning fireballs from both wings (Gunships
-// and the Ace fire smaller ones). They fan out downward and hang in the air, so the
+// Every boss also breathes waves of slow, spinning fireballs from both wings (Gunships,
+// Carriers, Kites and the Ace fire smaller ones). They fan out downward and hang in the air, so the
 // longer the fight, the less room you have. count and every are per phase (1, 2, 3);
 // count is per wing.
 export const BOSS_FIREBALLS = {

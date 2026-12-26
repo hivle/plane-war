@@ -62,6 +62,7 @@ export class Leviathan extends Boss {
   private open = 0;                 // the core's shutters: 0 shut, 1 open
   private volley = 0;
   private beat = 0;                 // place in BEAM_ORDER
+  private throws = 0;               // how many times the core's second attack has come
   private vent = 0;                 // seconds until the core's heat burst, 0 = none coming
 
   constructor(private scale: number) {
@@ -231,9 +232,11 @@ export class Leviathan extends Boss {
     }
     if (t.extra <= 0 && (p === 1 || !close)) {
       t.extra = [3.6, 3.2, 3.8][p - 1];
-      if (p === 1) for (const side of [-1, 1]) game.fireRocket(this.pos.plus(side * SIDE_X, 0), 0.7);
-      else if (p === 2) game.fireOrbs(this.pos.plus(0, 20), 5, 14, true);
-      else game.fireFireballs(this, 3);
+      const swirls = this.throws++ % 2 === 1;                // fireballs every other time, and always at the end
+      if (p === 3) game.fireFireballs(this, 3);
+      else if (swirls && !close) game.fireSwirl(this.pos, 12, this.throws % 4 ? 1 : -1);
+      else if (p === 1) for (const side of [-1, 1]) game.fireRocket(this.pos.plus(side * SIDE_X, 0), 0.7);
+      else game.fireOrbs(this.pos.plus(0, 20), 5, 14, true);
     }
     if (p > 1 && t.beam <= 0) {
       t.beam = p === 2 ? 3.0 : 2.6;
@@ -323,7 +326,8 @@ export class LeviathanPart extends Enemy {
       this.cooldown = 0.3;
     } else if (kind === 'turret') {
       this.cooldown = every;
-      game.fireOrbs(this.pos.plus(...this.barrel()), 3, 15, true);
+      if (this.volley++ % 3 === 1) game.lobFireballs(this.pos.plus(...this.barrel()), 3, 28);
+      else game.fireOrbs(this.pos.plus(...this.barrel()), 3, 15, true);
     } else if (this.spiral > 0) {
       this.spiral -= 1;
       this.cooldown = this.spiral ? 0.17 : every * 0.8;
@@ -331,8 +335,10 @@ export class LeviathanPart extends Enemy {
     } else if (this.volley++ % 2) {
       this.spiral = 10;
     } else {
+      // Between its spirals a dome fires a ring of orbs, then a slow one of fireballs.
       this.cooldown = every;
-      game.fireRing(this.pos, 12);
+      if (this.volley % 4 === 3) game.fireSwirl(this.pos, 10, this.volley % 8 === 3 ? 1 : -1);
+      else game.fireRing(this.pos, 12);
     }
   }
 

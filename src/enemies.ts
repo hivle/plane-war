@@ -67,6 +67,12 @@ export class Enemy extends Entity {
   update(_dt: number, _game: GameScreen): void {}
 }
 
+/** One shot at the player: an orb, or now and then a fireball that stays behind in the air. */
+function fireOne(game: GameScreen, pos: Vec): void {
+  if (Math.random() < C.LOBS) game.lobFireballs(pos);
+  else game.fireOrbs(pos, 1, 0, true);
+}
+
 /** HENRY.png - dives straight down; later waves fire one aimed shot per pass. */
 export class Fighter extends Enemy {
   private vel: Vec;
@@ -93,7 +99,7 @@ export class Fighter extends Enemy {
     }
     if (this.fireY !== null && this.pos.y >= this.fireY) {
       this.fireY = null;
-      game.fireOrbs(this.pos.plus(0, 20), 1, 0, true);
+      fireOne(game, this.pos.plus(0, 20));
     }
     this.sync();
     if (this.rect.top > C.HEIGHT) this.kill();
@@ -308,8 +314,11 @@ export class Patrol extends Enemy {
         for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * C.CARRIER_BAY.small, 0), side, false);
         this.cooldown = 10;
         break;
-      case 'warlord': game.fireSpiral(this.pos, this.volley * 24, 7); break;
-      case 'dart': game.fireOrbs(this.pos, 1, 0, true); break;
+      case 'warlord':                  // orbs, then a slow ring of fireballs
+        if (this.volley % 2) game.fireSpiral(this.pos, this.volley * 24, 7);
+        else game.fireSwirl(this.pos, 7, 1);
+        break;
+      case 'dart': fireOne(game, this.pos); break;
       case 'kite': game.fireFireballs(this, 1); break;
       case 'swift': game.fireOrbs(this.pos, 3, 18); break;
     }
@@ -353,9 +362,14 @@ export class Flagship extends Enemy {
     if (this.state === 'leave' && this.rect.bottom < 0) this.kill();
   }
 
+  /** Every third attack is fireballs. */
+  private get swirls(): boolean {
+    return this.volley % 3 === 2;
+  }
+
   /** Only before a launch: a Warlord fires all the time. */
   get charge(): number {
-    return this.kind === 'carrier' && this.state === 'hover' ? clamp(1 - this.fireTimer / C.GLOW.big, 0, 1) : 0;
+    return this.kind === 'carrier' && this.state === 'hover' && !this.swirls ? clamp(1 - this.fireTimer / C.GLOW.big, 0, 1) : 0;
   }
 
   get ports(): Vec[] {
@@ -363,13 +377,16 @@ export class Flagship extends Enemy {
   }
 
   private attack(game: GameScreen): void {
+    const { swirls } = this;
     this.volley++;
     if (this.kind === 'carrier') {
       this.fireTimer = C.FLAGSHIP.carrier_every;
-      for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * C.CARRIER_BAY.big, 0), side, this.darts);
+      if (swirls) game.fireFireballs(this, 3);
+      else for (const side of [-1, 1]) game.launchEscort(this.pos.plus(side * C.CARRIER_BAY.big, 0), side, this.darts);
     } else {
       this.fireTimer = C.FLAGSHIP.warlord_every;
-      game.fireSpiral(this.pos, this.volley * 17, 7);
+      if (swirls) game.fireSwirl(this.pos, 7, this.volley % 2 ? 1 : -1);
+      else game.fireSpiral(this.pos, this.volley * 17, 7);
     }
   }
 }

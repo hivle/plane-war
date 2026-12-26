@@ -14,7 +14,7 @@ import type { Painter } from './painter';
 import { POWERUPS, PowerUp, Ring } from './pickups';
 import { type HitResult, Player, touchingCore } from './player';
 import { GameOver, PauseMenu } from './screens';
-import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
+import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, type Swirl } from './shots';
 import * as site from './site';
 import type { GameEvent } from './ui';
 import { type Plan, type SpawnKind, buildWave } from './waves';
@@ -384,13 +384,16 @@ export class GameScreen extends Screen {
     this.enemySound('enemy_shoot');
   }
 
+  private fireball(pos: Vec, angle: number, swirl: Swirl): void {
+    this.shots.push(new Fireball(pos, Vec.polar(C.SHOT_SPEEDS.fireball * this.shotSpeed, angle), C.ORB_DAMAGE, swirl));
+  }
+
   /** A wave of slow fireballs: `count` fanning down and outward from each wing of `unit`.
    *  These are left hanging in the air, so they don't have to outrun it. Each rolls off its
    *  wing: clockwise from the right one, the other way from the left. */
   fireFireballs(unit: Enemy, count: number): void {
     if (this.deadTimer !== null) return;
     const f = C.BOSS_FIREBALLS;
-    const speed = C.SHOT_SPEEDS.fireball * this.shotSpeed;
     const [inner, outer] = f.fan;
     for (const side of [-1, 1]) {
       const wing = unit.pos.plus(side * unit.rect.w * 0.4, unit.rect.h * 0.15);
@@ -399,9 +402,29 @@ export class GameScreen extends Screen {
         // 90 degrees is straight down. A boss's wings reach the edges of the screen, so its
         // fireballs fan inward: outward they would be gone at once.
         const angle = unit.size === 'boss' ? 90 + side * (off - 12) : 90 - side * off;
-        this.shots.push(new Fireball(wing, Vec.polar(speed, angle), C.ORB_DAMAGE, side < 0 ? -1 : 1));
+        this.fireball(wing, angle, side < 0 ? -1 : 1);
       }
     }
+    this.enemySound('enemy_shoot');
+  }
+
+  /** Fireballs lobbed at the player, fanned by `spread` degrees. Each rolls the way it flies. */
+  lobFireballs(pos: Vec, count = 1, spread = 0): void {
+    if (this.deadTimer !== null) return;
+    const toPlayer = this.player.pos.minus(pos);
+    const aim = toPlayer.lengthSq() > 0 ? toPlayer.angle() : 90;
+    for (let i = 0; i < count; i++) {
+      const angle = aim + (i - (count - 1) / 2) * spread;
+      this.fireball(pos, angle, Math.cos(angle * Math.PI / 180) < 0 ? -1 : 1);
+    }
+    this.enemySound('enemy_shoot');
+  }
+
+  /** A ring of fireballs that opens slowly, all of them swirling the same way. */
+  fireSwirl(pos: Vec, count: number, swirl: Swirl): void {
+    if (this.deadTimer !== null) return;
+    const start = rand(0, 360);
+    for (let i = 0; i < count; i++) this.fireball(pos, start + i * 360 / count, swirl);
     this.enemySound('enemy_shoot');
   }
 
