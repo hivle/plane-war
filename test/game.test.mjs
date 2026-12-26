@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test, { after, beforeEach } from 'node:test';
-import { close, fakeApp, fly, jumpTo, load, seed } from './harness.mjs';
+import { close, fakeApp, fakePainter, fly, jumpTo, load, seed } from './harness.mjs';
 
 const C = await load('config');
 const { IMG, MUSIC_FILES, POWER_KINDS } = await load('assets');
+const { POWERUPS, Ring } = await load('pickups');
 const live = await load('live');
 const save = await load('save');
 const { GameScreen } = await load('game');
@@ -84,6 +85,14 @@ test("Leviathan's health is the sum of its parts on every difficulty", () => {
   }
 });
 
+test('no text on screen has a comma, which the game font leaves blank', () => {
+  const texts = [
+    ...C.STAGES.map(({ name }) => name), ...Object.values(C.BOSSES).flatMap(({ name, about }) => [name, about]),
+    ...C.LEVIATHAN.sections.map(({ name }) => name), ...Object.values(POWERUPS).flatMap(({ name, desc }) => [name, desc]),
+  ];
+  assert.deepEqual(texts.filter((text) => text.includes(',')), []);
+});
+
 // -------------------------------------------------------------------- waves ---
 
 test('waves 1 to 70 are in order, and a boss comes on every fifth only', () => {
@@ -116,6 +125,18 @@ test('the wave table is complete and shows each patrol only where it can be seen
     });
   });
   for (const patrol of Object.keys(C.PATROLS)) assert.ok(used.has(patrol), `${patrol} never comes`);
+});
+
+test('a vee never flies through a wall, and the two flagships of 6-4 come one after the other', () => {
+  for (let n = 1; n <= 70; n++) {
+    const plan = buildWave(n), when = (wanted) => plan.filter(([, kind]) => kind === wanted).map(([time]) => time);
+    const [before, after] = C.VEE.clear;
+    for (const vee of when('vee')) {
+      for (const wall of when('wall')) assert.ok(vee <= wall - before || vee >= wall + after - 1e-9, `wave ${n}`);
+    }
+  }
+  const { len } = C.WAVES[5][3], ships = buildWave(29).filter(([, kind]) => kind.startsWith('flag'));
+  assert.deepEqual(ships.map(([time]) => time), C.FLAGSHIP.arrive.map((share) => share * len));
 });
 
 test('a Gunship opens its hatch for each rocket and flies off with it shut', () => {
@@ -317,13 +338,27 @@ function snapshot(app) {
   return run;
 }
 
-/** Save the run, load it in another tab, save it there: nothing may have changed. */
-function checkCarriesOver(game) {
+/** Save the run and load it in another tab. It must be the same there, and still be the same
+ *  after both have flown on for `seconds`: that also finds what the snapshot itself misses. */
+function checkCarriesOver(game, seconds = 2) {
   const before = snapshot(game.app);
   localStorage.setItem('resume:/', String(Date.now()));
   const tab = fakeApp();
   assert.ok(live.resume(tab), 'the run did not load');
   assert.deepEqual(snapshot(tab), before);
+  const copy = tab.screens[0], start = frame;
+  assert.equal(copy.boss?.key, game.boss?.key);
+  copy.enemies.forEach(({ image }, i) => assert.ok(image === game.enemies[i].image, `another picture of ${game.enemies[i].constructor.name}`));
+  if (!seconds) return;
+  game.hitstop = 0;                 // a freeze-frame isn't saved
+  const dice = Math.floor(Math.random() * 1e6);
+  const [one, two] = [game, copy].map((flown) => {
+    seed(dice);
+    frame = start;
+    play(flown, seconds);
+    return [snapshot(flown.app), Math.random()];     // the same dice were rolled too
+  });
+  assert.deepEqual(two, one, `not the same after ${seconds} s`);
 }
 
 for (const [i, { name, boss }] of C.STAGES.entries()) {
@@ -370,6 +405,35 @@ test('a saved run with an unknown kind of enemy is refused', () => {
   localStorage.setItem('plane-war-live', JSON.stringify({ ...JSON.parse(localStorage.getItem('plane-war-live')), run }));
   localStorage.setItem('resume:/', String(Date.now()));
   assert.equal(live.resume(fakeApp()), false);
+});
+
+test("a run carries over while a bomb's ring spreads, and while Leviathan's wreck sinks", () => {
+  const game = newGame(3);
+  play(game, 12);
+  game.player.bombs = 1;
+  game.bombLockout = 0;
+  game.bomb();
+  play(game, 0.15);
+  assert.ok(game.shockwave.hit.size > 0);
+  checkCarriesOver(game);
+
+  const last = atSection(4);
+  assert.ok(play(last, 20, () => !last.boss.moving && !last.boss.invulnerable));
+  last.hurtEnemy(last.boss, 1e6);
+  assert.equal(last.boss, null);
+  play(last, 1);
+  assert.equal(last.hulks.length, 1);
+  checkCarriesOver(last);
+});
+
+test('a Gunship carries over with its hatch open', () => {
+  const game = newGame();
+  Object.assign(game, { plan: [], enemies: [] });
+  game.spawn('gunship');
+  const [ship] = game.enemies;
+  ship.hp = ship.maxHp = 1e6;
+  assert.ok(play(game, 10, () => ship.image === IMG.gunship[0]));
+  checkCarriesOver(game);
 });
 
 test('Leviathan carries over while it moves between sections', () => {
@@ -420,13 +484,67 @@ test("PHOENIX's beam comes from each wing in turn, stays there and carries over"
     assert.ok(play(game, 15, () => beam() && !beam().harmless), 'no beam');
     const offset = beam().pos.x - game.boss.pos.x;
     sides.push(Math.sign(offset));
-    checkCarriesOver(game);
+    checkCarriesOver(game, 0);
     assert.ok(play(game, 3, () => {
       if (beam()) assert.equal(beam().pos.x - game.boss.pos.x, offset);
       return !beam();
     }));
   }
   assert.deepEqual(sides, [-1, 1, -1]);
+  assert.ok(play(game, 15, () => beam()));
+  checkCarriesOver(game);
+});
+
+test('each boss launches what its bays hold, and a Carrier its drones, or Darts on the last stage', () => {
+  const launched = (game) => {
+    const crew = new Set();
+    game.launchEscort = (_port, _side, dart) => crew.add(dart ? 'darts' : 'drones');
+    game.player.invuln = 1e6;
+    play(game, 10);
+    return [...crew];
+  };
+  for (const [stage, { boss }] of C.STAGES.slice(0, -1).entries()) {
+    const game = newGame(stage);
+    Object.assign(game, { plan: [], enemies: [] });
+    game.spawnBoss(boss, 100);
+    assert.deepEqual(launched(game), [C.BAYS[boss].darts ? 'darts' : 'drones'], boss);
+  }
+  for (const [stage, crew] of [[1, 'drones'], [3, 'drones'], [6, 'darts']]) {
+    const game = newGame(stage);
+    Object.assign(game, { plan: [], enemies: [] });
+    game.spawn('flagCarrier');
+    game.enemies[0].hp = 1e6;
+    assert.deepEqual(launched(game), [crew]);
+  }
+});
+
+test('FURNACE fires a fan of orbs at the plane, one more in each phase', () => {
+  const game = newGame(4);
+  Object.assign(game, { plan: [], enemies: [] });
+  game.spawnBoss('furnace', 1);
+  const fans = [];
+  game.fireOrbs = (_pos, count, _spread, aimed) => fans.push([count, aimed]);
+  for (const share of [1, 0.5, 0.2]) {
+    game.boss.hp = Math.round(game.boss.maxHp * share);
+    const before = fans.length;
+    assert.ok(play(game, 15, () => {
+      game.boss.hp = Math.round(game.boss.maxHp * share);
+      return fans.length > before;
+    }), 'no fan');
+  }
+  assert.deepEqual(fans, [[4, true], [5, true], [6, true]]);
+});
+
+test('a missile turns toward an enemy at its side', () => {
+  const game = newGame();
+  Object.assign(game, { plan: [], enemies: [], fireTimer: 99 });
+  game.spawn('gunship');
+  const [ship] = game.enemies;
+  Object.assign(ship.pos, { x: 380, y: 400 });
+  ship.sync();
+  const missile = new Missile(100, 500, -1);              // leaves to the left, away from it
+  for (let n = 0; n < 60 && missile.alive && missile.pos.x < ship.pos.x - 30; n++) missile.update(1 / 60, game.enemies, game.particles);
+  assert.ok(missile.pos.x > 300, `it went to ${missile.pos.x.toFixed()}`);
 });
 
 test('a bomb takes a real bite out of a flying boss', () => {
@@ -470,7 +588,101 @@ test('every number of the game screen is saved, or is only for show', () => {
   assert.ok('deadTimer' in saved);
 });
 
+// ------------------------------------------------------------- winning and losing ---
+
+/** Fly on, with everything that appears destroyed at once. */
+function sweep(game, seconds, until) {
+  return play(game, seconds, () => {
+    for (const enemy of [...game.enemies]) if (enemy.alive && !enemy.invulnerable) game.hurtEnemy(enemy, 1e6);
+    return until();
+  });
+}
+
+test('clearing a wave pays a bonus and brings the next one', () => {
+  const game = newGame();
+  assert.ok(sweep(game, 30, () => game.banner?.title === 'WAVE CLEAR'), 'wave 1 never ends');
+  assert.equal(game.banner.sub, 'BONUS 250');
+  assert.ok(play(game, 5, () => game.wave === 2), 'wave 2 never comes');
+  assert.ok(game.plan.length > 0);
+});
+
+test('beating a boss unlocks the next stage and goes there, and the last leads to loop 2', () => {
+  C.STAGES.forEach((_, stage) => {
+    const game = newGame(stage), wave = (stage + 1) * C.BOSS_EVERY;
+    jumpTo(game, wave);
+    assert.ok(play(game, 20, () => game.boss));
+    assert.ok(sweep(game, 120, () => !game.boss), `the boss of stage ${stage + 1} can't be beaten`);
+    assert.equal(game.app.settings.unlocked_stage, Math.min(C.STAGES.length, stage + 2));
+    assert.ok(sweep(game, 15, () => game.wave === wave + 1), 'no next stage');
+    assert.equal(game.bgIndex, (stage + 1) % C.STAGES.length);
+    assert.equal(game.loop, stage === C.STAGES.length - 1 ? 1 : 0);
+  });
+});
+
+test('hits cost health, more on Hard and less on Easy, and end in game over', () => {
+  for (const [difficulty, lost] of [['easy', 6], ['normal', 10], ['hard', 14]]) {
+    const game = newGame(0, difficulty), { player } = game;
+    const hit = () => {
+      player.invuln = 0;
+      game.shots.push(new EnemyShot(player.pos, new Vec(0, 0), C.ORB_DAMAGE));
+      fly(game, frame++, false);
+    };
+    hit();
+    assert.equal(player.health, C.PLAYER_HEALTH - lost, difficulty);
+    for (let n = 0; n < 40 && player.health > 0; n++) {
+      game.hitstop = 0;
+      hit();
+    }
+    assert.equal(player.health, 0);
+    for (let n = 0; n < 300 && game.app.top === game; n++) fly(game, frame++, false);
+    assert.equal(game.app.top.constructor.name, 'GameOver');
+    game.app.top.draw(checkedPainter());
+  }
+});
+
+test('every pick-up does what it says', () => {
+  const effects = {
+    power: ({ player }) => player.weapon === 2,
+    rapid: ({ player }) => player.rapid === C.RAPID_TIME,
+    missile: ({ player }) => player.missiles === C.MISSILE_TIME,
+    shield: ({ player }) => player.shield === C.SHIELD_TIME && player.takeHit(50) === 'shield',
+    heal: ({ player }) => player.health === 40 + C.HEAL_AMOUNT,
+    pulse: ({ shots, rings }) => shots.length === 0 && rings.length > 1,
+    salvo: ({ missiles }) => missiles.length === 6,
+    bank: ({ multiplier, coinsCollected, rings }) => multiplier === 1.5 && coinsCollected === 1 && !rings[0].alive,
+    energy: ({ player }) => player.energy === C.ENERGY_MAX,
+    bomb: ({ player }) => player.bombs === 3,
+  };
+  assert.deepEqual(Object.keys(effects).sort(), [...POWER_KINDS].sort());
+  for (const [kind, works] of Object.entries(effects)) {
+    const game = newGame();
+    Object.assign(game.player, { health: 40, energy: 10, invuln: 0 });
+    game.shots.push(new EnemyShot(new Vec(200, 200), new Vec(0, 100), C.ORB_DAMAGE));
+    game.rings.push(new Ring(new Vec(100, 100), false, true));
+    game.collect(kind);
+    assert.ok(works(game), kind);
+  }
+});
+
+test('boost runs dry, and refills by itself on Easy only', () => {
+  for (const difficulty of C.DIFFICULTY_NAMES) {
+    const { player } = newGame(0, difficulty);
+    for (let n = 0; n < 60; n++) player.update(1 / 60, new Set(['ShiftLeft', n % 40 < 20 ? 'KeyA' : 'KeyD']));
+    const left = player.energy;
+    assert.ok(Math.abs(left - (C.ENERGY_MAX - C.ENERGY_DRAIN)) < 1);
+    for (let n = 0; n < 60; n++) player.update(1 / 60, new Set());
+    assert.ok(Math.abs(player.energy - left - (difficulty === 'easy' ? C.ENERGY_REGEN : 0)) < 0.01, difficulty);
+  }
+});
+
 // ------------------------------------------------------------------- fights ---
+
+/** A painter that refuses numbers that are not real ones. */
+function checkedPainter() {
+  return fakePainter((what) => {
+    for (const value of what.flat()) assert.ok(typeof value !== 'number' || Number.isFinite(value), `drew ${what}`);
+  });
+}
 
 /** Every number the game holds, at any depth, is a real one. */
 function checkNumbers(game) {
@@ -486,17 +698,20 @@ function checkNumbers(game) {
 
 for (const [i, { name, boss }] of C.STAGES.entries()) {
   test(`a minute in ${name} and a minute with its boss run without errors`, () => {
-    const game = newGame(i);
-    for (let second = 0; second < 60; second++) {
-      play(game, 1);
+    const game = newGame(i), painter = checkedPainter();
+    const second = () => {
+      for (let n = 0; n < 10; n++) {
+        play(game, 0.1);
+        game.draw(painter);
+      }
       checkNumbers(game);
-    }
+    };
+    for (let n = 0; n < 60; n++) second();
     assert.ok(game.kills > 0);
     jumpTo(game, (i + 1) * C.BOSS_EVERY);
     let met = false;
-    for (let second = 0; second < 60; second++) {
-      play(game, 1);
-      checkNumbers(game);
+    for (let n = 0; n < 60; n++) {
+      second();
       met ||= game.boss?.key === boss;
     }
     assert.ok(met, `${boss} never came`);
