@@ -290,7 +290,7 @@ export class LeviathanPart extends Enemy {
   update(dt: number, game: GameScreen): void {
     const ship = game.boss;
     if (!(ship instanceof Leviathan)) {
-      this.leave();
+      this.kill();
       return;
     }
     this.tickFlash(dt);

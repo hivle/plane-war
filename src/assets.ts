@@ -44,7 +44,9 @@ const PICTURES: Record<string, string> = {
 const SFX_FILES = [
   'shoot', 'enemy_shoot', 'rocket', 'hit', 'explode', 'explode_big', 'hurt', 'shield_hit', 'powerup', 'bomb',
   'wave', 'boss_warning', 'game_over', 'phase', 'menu_move', 'menu_select', 'menu_back',
-];
+] as const;
+/** Every sound effect: those files, and the ring sounds made in code (see SYNTH). */
+export type Sfx = (typeof SFX_FILES)[number] | `ring${number}`;
 
 // Share one track so starting Desert Canyon keeps the menu music playing.
 export const MUSIC_FILES: Record<C.MusicTrack, string> = {
@@ -386,7 +388,7 @@ export function setSfxVolume(volume: number): void {
   sfxVolume = volume;
 }
 
-export function play(name: string): void {
+export function play(name: Sfx): void {
   // While the browser still has audio locked (before the first click or key press), a
   // sound would wait and then play late, all at once with the others: skip it.
   if (!sound || sound.locked || sfxVolume <= 0) return;

@@ -126,7 +126,9 @@ src/
   main.ts         # Entry point: starts Phaser, loading bar, input, the game loop
   config.ts       # Every tuning number (speeds, hp, timers, difficulty) in one place
   app.ts          # The stack of screens; only the top one gets input and updates
-  game.ts         # The game screen: waves, collisions, scoring, HUD
+  game.ts         # The game screen: spawning, collisions, scoring, drops
+  waves.ts        # Which enemies each wave sends, and when
+  hud.ts          # Score, health bars and the console, drawn over the game
   entity.ts       # What everything that moves is built on: position, picture, hit mask, animation
   player.ts       # The player's plane
   shots.ts        # Everything that is fired, by the player and by enemies

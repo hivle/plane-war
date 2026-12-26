@@ -1,4 +1,4 @@
-/** The game itself: waves, collisions, scoring, the HUD and screen effects. */
+/** The game itself: waves, collisions, scoring and screen effects. */
 import { type App, Screen } from './app';
 import type { Ammo, Hazard } from './arcadeArt';
 import * as assets from './assets';
@@ -9,6 +9,7 @@ import { Effect, Particles } from './effects';
 import { Ace, Drone, type Enemy, Fighter, Gunship, Patrol } from './enemies';
 import { touching } from './entity';
 import { Rect, Vec, clamp, flashOf, rand, randInt, roundHalfEven as round, shadowOf, type Tex } from './gfx';
+import { HudFade, drawHud } from './hud';
 import { Beam, Leviathan, LeviathanPart, SinkingHull, overHull } from './leviathan';
 import type { Painter } from './painter';
 import { POWERUPS, PowerUp, Ring } from './pickups';
@@ -17,21 +18,10 @@ import { GameOver, PauseMenu } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
 import * as site from './site';
 import type { GameEvent } from './ui';
+import { type Plan, type SpawnKind, buildWave } from './waves';
 
 const SCREEN = new Rect(0, 0, C.WIDTH, C.HEIGHT);
 const CX = C.WIDTH / 2, CY = C.HEIGHT / 2;
-
-/** A HUD area that fades out while the plane flies over it. */
-class HudBox {
-  alpha = 255;
-  constructor(readonly rect: Rect) {}
-
-  update(dt: number, playerRect: Rect): void {
-    const target = this.rect.overlaps(playerRect) ? 0 : 255;
-    const step = C.HUD_FADE_SPEED * dt;
-    this.alpha = this.alpha < target ? Math.min(this.alpha + step, target) : Math.max(this.alpha - step, target);
-  }
-}
 
 interface Banner { title: string; sub: string; color: C.RGB; left: number; }
 interface Popup { text: string; color: C.RGB; x: number; y: number; left: number; }
@@ -58,9 +48,9 @@ export class GameScreen extends Screen {
   private lootIndex = 0;
   private shotsFired = 0;
   private shotsHit = 0;
-  private multiplier = 1.0;
+  multiplier = 1.0;
   bestMultiplier = 1.0;
-  private multHold = 0;                     // seconds before the multiplier starts to fall
+  multHold = 0;                             // seconds before the multiplier starts to fall
   private ringStep = 0;                     // pitch of the next ring sound
   private ringStepTimer = 0;
   timeAlive = 0;
@@ -79,17 +69,17 @@ export class GameScreen extends Screen {
   private fade = 0;                         // black overlay while changing stage (0-1)
   private enemySoundTimer = 0;
   wave: number;
-  private plan: [number, string][] = [];    // [seconds into the wave, enemy kind]
+  private plan: Plan = [];                  // the enemies still to come in this wave
   private waveTime = 0;
   private breakTimer = 0;
   private sinceDrop = 0;                    // for the pity timer
   private banner: Banner | null = null;
   boss: Boss | null = null;
-  private bossGhost = 0;                    // boss bar's lagging "damage" segment
+  bossGhost = 0;                            // boss bar's lagging "damage" segment
   private deadTimer: number | null = null;  // counts down after the player explodes
   private milestone = 0;                    // score / site.MILESTONE, last told to the site
 
-  private console: HudBox;                  // bottom-left HP, energy, power and bombs
+  hudFade = new HudFade();                  // the console fades while the plane is over it
 
   constructor(app: App, difficulty: C.Difficulty, readonly startStage = 0) {
     super(app);
@@ -99,11 +89,7 @@ export class GameScreen extends Screen {
     this.bgIndex = startStage;
     // Starting on a later stage: begin at its first wave with the gun you'd have by then.
     this.wave = startStage * C.BOSS_EVERY;
-    this.player.weapon = C.EXPECTED_LEVEL[this.wave + 1] ?? C.MAX_WEAPON_LEVEL;
-
-    // One box for the whole bottom-left console, so it fades as a single piece
-    // whenever the plane flies over any part of it.
-    this.console = new HudBox(new Rect(8, C.HEIGHT - 104, 170, 98));
+    this.player.weapon = C.expectedLevel(this.wave + 1);
     this.nextWave();
   }
 
@@ -167,7 +153,7 @@ export class GameScreen extends Screen {
   private nextWave(): void {
     this.wave += 1;
     this.waveTime = 0;
-    this.plan = this.buildWave(this.wave);
+    this.plan = buildWave(this.wave);
     const stage = C.STAGES[this.stage];
     if (this.bgIndex !== this.stage) {                    // entering a new stage: its map
       this.bgIndex = this.stage;
@@ -193,67 +179,53 @@ export class GameScreen extends Screen {
     }
   }
 
-  /** The enemies of wave n and when they appear. Pressure grows through numbers,
-   *  formations and how many enemies shoot - small enemies never get tougher.
-   *  Each stage leans on a different enemy: drones on the coast, gunships at night. */
-  private buildWave(n: number): [number, string][] {
-    if (n % C.BOSS_EVERY === 0) return [[2.5, 'boss']];
-    const stage = Math.floor((n - 1) / C.BOSS_EVERY) % C.STAGES.length;
-    const plan: [number, string][] = [];
-    let t = 1.0;
-    // Substitute patrols for existing slots, and cap concurrent formations on long runs.
-    const pressure = Math.min(n, 14);
-    const gap = Math.max(0.53, 1.15 - 0.06 * pressure);
-    const roster = C.STAGES[stage].patrol;
-    const wave = n % C.BOSS_EVERY;
-    let index = wave - 1;
-    for (let i = 0; i < Math.min(6 + 2 * pressure, 28); i++) {
-      const special = i % 5 === 2 && (n > 1 || i === 2);
-      plan.push([t, special ? roster[index++ % roster.length] : 'fighter']);
-      t += gap * rand(0.7, 1.3);
+  private spawn(kind: SpawnKind): void {
+    const hp = this.enemyHp;
+    switch (kind) {
+      case 'fighter': {
+        const shoots = this.wave >= 3 && Math.random() < Math.min(0.7, 0.15 * (this.wave - 2));
+        this.enemies.push(new Fighter(rand(40, C.WIDTH - 40), round(C.FIGHTER.hp * hp), shoots));
+        break;
+      }
+      case 'ace':
+        this.enemies.push(new Ace(round(C.ACE.hp * hp), Math.random() < 0.5));
+        break;
+      case 'drones': {
+        const x = rand(90, C.WIDTH - 90);
+        const droneHp = Math.max(1, round(C.DRONE.hp * hp));
+        const vShape = Math.random() < 0.5;
+        for (let i = 0; i < 5; i++) {
+          const offset = vShape ? (i - 2) * 26 : 0;
+          this.enemies.push(new Drone(x + offset, -40 - (vShape ? Math.abs(i - 2) : i) * 38, droneHp, i * 0.6));
+        }
+        break;
+      }
+      case 'gunship': {
+        const growth = Math.min(1.5, 1 + 0.05 * (this.wave - 3));
+        this.enemies.push(new Gunship(rand(80, C.WIDTH - 80), round(C.GUNSHIP.hp * hp * growth)));
+        break;
+      }
+      case 'dart': case 'kite': case 'swift': case 'dreadnought': case 'carrier': case 'warlord':
+        this.enemies.push(new Patrol(kind, rand(92, C.WIDTH - 92), round(C.PATROLS[kind].hp * hp)));
+        break;
+      case 'boss':
+        this.spawnBoss(C.STAGES[this.stage].boss, hp);
+        break;
+      default:
+        kind satisfies never;       // a kind without a case above doesn't compile
     }
-    const add = (count: number, kind: string, from: number, to: number): void => {
-      for (let i = 0; i < count; i++) plan.push([rand(from, to), kind]);
-    };
-    if (n >= 2) add(Math.min(4, Math.floor((n + 1) / 2)) + (stage === 1 ? 1 : 0), 'drones', 2, t);
-    if (n >= 3) add(Math.min(2, 1 + Math.floor((n - 3) / 4)) + (stage === 2 ? 1 : 0), 'gunship', 3, Math.max(3.5, t * 0.8));
-    if (n >= 4) add(1 + Number(n >= 9 || stage === 1), 'ace', 2, Math.max(2.5, t * 0.7));
-    return plan.sort((a, b) => a[0] - b[0]);
   }
 
-  private spawn(kind: string): void {
-    const hp = this.enemyHp;
-    if (kind === 'fighter') {
-      const shoots = this.wave >= 3 && Math.random() < Math.min(0.7, 0.15 * (this.wave - 2));
-      this.enemies.push(new Fighter(rand(40, C.WIDTH - 40), round(C.FIGHTER.hp * hp), shoots));
-    } else if (kind === 'ace') {
-      this.enemies.push(new Ace(round(C.ACE.hp * hp), Math.random() < 0.5));
-    } else if (kind === 'drones') {
-      const x = rand(90, C.WIDTH - 90);
-      const droneHp = Math.max(1, round(C.DRONE.hp * hp));
-      const vShape = Math.random() < 0.5;
-      for (let i = 0; i < 5; i++) {
-        const offset = vShape ? (i - 2) * 26 : 0;
-        this.enemies.push(new Drone(x + offset, -40 - (vShape ? Math.abs(i - 2) : i) * 38, droneHp, i * 0.6));
-      }
-    } else if (kind === 'gunship') {
-      const growth = Math.min(1.5, 1 + 0.05 * (this.wave - 3));
-      this.enemies.push(new Gunship(rand(80, C.WIDTH - 80), round(C.GUNSHIP.hp * hp * growth)));
-    } else if (Object.prototype.hasOwnProperty.call(C.PATROLS, kind)) {
-      const key = kind as C.PatrolKey;
-      this.enemies.push(new Patrol(key, rand(92, C.WIDTH - 92), round(C.PATROLS[key].hp * hp)));
-    } else if (kind === 'boss') {
-      const key = C.STAGES[this.stage].boss;
-      if (key === 'leviathan') {
-        const ship = this.boss = new Leviathan(hp);
-        this.enemies.push(ship, ...ship.guns());
-        this.sectionBanner(ship);
-      } else {
-        this.boss = new StageBoss(key, round(C.BOSSES[key].hp * hp));
-        this.enemies.push(this.boss);
-      }
-      this.bossGhost = this.boss.maxHp;
+  private spawnBoss(key: C.BossKey, hp: number): void {
+    if (key === 'leviathan') {
+      const ship = this.boss = new Leviathan(hp);
+      this.enemies.push(ship, ...ship.guns());
+      this.sectionBanner(ship);
+    } else {
+      this.boss = new StageBoss(key, round(C.BOSSES[key].hp * hp));
+      this.enemies.push(this.boss);
     }
+    this.bossGhost = this.boss.maxHp;
   }
 
   /** A carrier sends out a squadron from its deck. */
@@ -333,7 +305,7 @@ export class GameScreen extends Screen {
   }
 
   /** Enemy fire sounds at most ~16 times a second, however many guns are firing. */
-  private enemySound(name: string): void {
+  private enemySound(name: assets.Sfx): void {
     if (this.enemySoundTimer <= 0) {
       this.enemySoundTimer = 0.06;
       assets.play(name);
@@ -476,31 +448,25 @@ export class GameScreen extends Screen {
   private collide(): void {
     const enemies = [...this.enemies];
     for (const bullet of this.bullets) {
-      if (!bullet.alive) continue;
-      const hit = enemies.filter((e) => e.alive && touching(bullet, e));
-      const target = hit.find((e) => e.alive);
-      if (target && !bullet.exploding) {
-        bullet.explode();
-        this.shotsHit += 1;
-        this.hurtEnemy(target, bullet.damage);
-        if (bullet.ammo === 'burst') {
-          this.particles.burst(bullet.pos.x, bullet.pos.y, C.HIGHLIGHT, 8, 125, 0.18);
-          for (const other of enemies) {
-            if (other !== target && other.alive && other.pos.distSq(bullet.pos) < 65 ** 2) {
-              this.hurtEnemy(other, 2);
-            }
-          }
-        }
+      if (!bullet.alive || bullet.exploding) continue;
+      const target = enemies.find((e) => e.alive && touching(bullet, e));
+      if (!target) continue;
+      bullet.explode();
+      this.shotsHit += 1;
+      this.hurtEnemy(target, bullet.damage);
+      if (bullet.ammo !== 'burst') continue;
+      this.particles.burst(bullet.pos.x, bullet.pos.y, C.HIGHLIGHT, 8, 125, 0.18);
+      for (const other of enemies) {
+        if (other !== target && other.alive && other.pos.distSq(bullet.pos) < 65 ** 2) this.hurtEnemy(other, 2);
       }
     }
     for (const missile of this.missiles) {
       if (!missile.alive) continue;
-      const hit = enemies.filter((e) => e.alive && touching(missile, e));
-      if (!hit.length) continue;
+      const target = enemies.find((e) => e.alive && touching(missile, e));
+      if (!target) continue;
       missile.kill();
       this.effects.push(new Effect(IMG.blast_s, missile.pos.x, missile.pos.y, 0.03));
-      const target = hit.find((e) => e.alive);
-      if (target) this.hurtEnemy(target, missile.damage);
+      this.hurtEnemy(target, missile.damage);
     }
 
     if (this.deadTimer !== null) return;
@@ -589,38 +555,51 @@ export class GameScreen extends Screen {
     enemy.kill();
     this.kills += 1;
     const pos = enemy.pos.clone();
+    if (enemy.size === 'boss') this.bossDown(pos);
+    else this.explode(enemy, pos);
+    this.particles.burst(pos.x, pos.y, C.ORANGE, enemy.size === 'small' ? 16 : 40, 220, 0.5);
+    this.reward(enemy, pos);
+  }
+
+  /** An ordinary enemy, or a gun of the full-screen boss, blows up. */
+  private explode(enemy: Enemy, pos: Vec): void {
     if (enemy.size === 'small') {
       this.effects.push(new Effect(IMG.explosion, pos.x, pos.y, 0.035));
       this.addShake(2);
       assets.play('explode');
-    } else if (enemy.size === 'large') {
-      this.effects.push(new Effect(IMG.blast_l, pos.x, pos.y, 0.045));
-      this.effects.push(new Effect(IMG.explosion, pos.x, pos.y + 30, 0.04, 0.15));
-      this.addShake(8);
-      this.hitstop = Math.max(this.hitstop, C.HITSTOP.gunship);
-      if (enemy instanceof LeviathanPart) this.gunLost(enemy);
-      else this.cancelShots(true);
-      assets.play('explode_big');
-    } else {    // the boss goes up in a chain of blasts
-      for (let i = 0; i < 9; i++) {
-        this.effects.push(new Effect(IMG.explosion, pos.x + rand(-50, 50), pos.y + rand(-90, 90), 0.04, i * 0.15));
-      }
-      this.effects.push(new Effect(IMG.blast_xl, pos.x, pos.y, 0.06, 1.3));
-      this.addShake(20);
-      this.flash = 0.3;
-      this.hitstop = C.HITSTOP.boss;
-      this.cancelShots(true);
-      if (this.boss instanceof Leviathan) this.hulks.push(new SinkingHull(this.boss.bow, this.boss.wrecks));
-      this.boss = null;
-      assets.play('explode_big');
-      this.app.playMusic(C.STAGES[this.stage].music);
-      // Beating a stage's boss unlocks the next stage on the stage-select screen.
-      const settings = this.app.settings;
-      settings.unlocked_stage = Math.max(settings.unlocked_stage, Math.min(C.STAGES.length, this.stage + 2));
-      this.app.save();
+      return;
     }
-    this.particles.burst(pos.x, pos.y, C.ORANGE, enemy.size === 'small' ? 16 : 40, 220, 0.5);
+    this.effects.push(new Effect(IMG.blast_l, pos.x, pos.y, 0.045));
+    this.effects.push(new Effect(IMG.explosion, pos.x, pos.y + 30, 0.04, 0.15));
+    this.addShake(8);
+    this.hitstop = Math.max(this.hitstop, C.HITSTOP.gunship);
+    if (enemy instanceof LeviathanPart) this.gunLost(enemy);
+    else this.cancelShots(true);
+    assets.play('explode_big');
+  }
 
+  /** The boss goes up in a chain of blasts, and the next stage is unlocked. */
+  private bossDown(pos: Vec): void {
+    for (let i = 0; i < 9; i++) {
+      this.effects.push(new Effect(IMG.explosion, pos.x + rand(-50, 50), pos.y + rand(-90, 90), 0.04, i * 0.15));
+    }
+    this.effects.push(new Effect(IMG.blast_xl, pos.x, pos.y, 0.06, 1.3));
+    this.addShake(20);
+    this.flash = 0.3;
+    this.hitstop = C.HITSTOP.boss;
+    this.cancelShots(true);
+    if (this.boss instanceof Leviathan) this.hulks.push(new SinkingHull(this.boss.bow, this.boss.wrecks));
+    this.boss = null;
+    assets.play('explode_big');
+    this.app.playMusic(C.STAGES[this.stage].music);
+    // Beating a stage's boss unlocks the next stage on the stage-select screen.
+    const settings = this.app.settings;
+    settings.unlocked_stage = Math.max(settings.unlocked_stage, Math.min(C.STAGES.length, this.stage + 2));
+    this.app.save();
+  }
+
+  /** Score, rings and perhaps a power-up for a destroyed enemy. */
+  private reward(enemy: Enemy, pos: Vec): void {
     const points = this.points(enemy.score);
     this.score += points;
     this.popup(String(points), this.multiplier < 2 ? C.WHITE : C.HIGHLIGHT, pos.x, pos.y);
@@ -744,7 +723,7 @@ export class GameScreen extends Screen {
 
   /** The gun is weaker than this wave is tuned for. */
   private get underpowered(): boolean {
-    return this.player.weapon < (C.EXPECTED_LEVEL[this.wave] ?? C.MAX_WEAPON_LEVEL);
+    return this.player.weapon < C.expectedLevel(this.wave);
   }
 
   /** Weighted random kind, nudged toward what the player needs right now. */
@@ -923,7 +902,7 @@ export class GameScreen extends Screen {
       popup.left -= dt;
     }
     this.popups = this.popups.filter((pp) => pp.left > 0);
-    this.console.update(dt, p.rect);
+    this.hudFade.update(dt, p.rect);
     if (Math.floor(this.score / site.MILESTONE) > this.milestone && playing) {
       this.milestone = Math.floor(this.score / site.MILESTONE);
       site.progress(this, `Passed ${this.milestone * site.MILESTONE} points`, true);
@@ -988,7 +967,7 @@ export class GameScreen extends Screen {
     for (const pp of this.popups) g.text(pp.text, C.TEXT_TINY, pp.color, pp.x, pp.y);
     if (this.fade > 0) g.fillRect(C.BLACK, 0, 0, C.WIDTH, C.HEIGHT, Math.min(1, this.fade));     // stage change: fade through black
 
-    this.drawHud(g);
+    drawHud(g, this);
     if (!active) return;
     if (this.banner) {
       const b = this.banner;
@@ -1015,101 +994,5 @@ export class GameScreen extends Screen {
   private shadow(g: Painter, ship: Leviathan, image: Tex, pos: Vec, ox: number, oy: number): void {
     const x = pos.x + 24, y = pos.y + 32;
     if (overHull(ship.bow, x, y)) g.imageCentered(shadowOf(image), x + ox, y + oy);
-  }
-
-  private drawHud(g: Painter): void {
-    const now = this.app.now;
-    g.text(`SCORE ${this.score}`, C.TEXT_SMALL, C.WHITE, 10, 10, 'topleft');
-    const m = this.multiplier;
-    let color: C.RGB, label: string;
-    if (m >= C.MAX_MULTIPLIER) {
-      color = Math.floor(now / 150) % 2 ? C.HIGHLIGHT : C.ORANGE;
-      label = 'X5.0 MAX';
-    } else {
-      color = m < 2 ? C.WHITE : m < 3.5 ? C.HIGHLIGHT : C.ORANGE;
-      label = `X${m.toFixed(1)}`;
-    }
-    const rect = g.text(label, C.TEXT_SMALL, color, 10, 32, 'topleft');
-    if (m > 1) g.bar(new Rect(rect.right + 8, 38, 40, 5), this.multHold / C.MULT_HOLD, C.GREEN);
-    g.text(this.stageLabel, C.TEXT_SMALL, C.WHITE, C.WIDTH - 10, 10, 'topright');
-    const best = Math.max(this.score, this.app.scores[0]?.score ?? 0);
-    g.text(`HI ${best}`, C.TEXT_TINY, C.GREY, C.WIDTH - 10, 32, 'topright');
-
-    const boss = this.boss;
-    if (boss && boss.alive) {
-      const armoured = boss.shielded;
-      const bar = new Rect(75, 68, 300, 8);
-      const onHull = boss instanceof Leviathan;       // red letters would be lost against its plating
-      if (onHull) g.fillRect(C.PANEL, bar.x - 5, 49, bar.w + 10, 32, 0.6);
-      g.text(boss.name, C.TEXT_TINY, armoured ? C.GREY : onHull ? C.WHITE : C.RED, CX, 58);
-      g.fillRect([40, 40, 55], bar.x, bar.y, bar.w, bar.h);
-      g.fillRect(C.WHITE, bar.x, bar.y, Math.round(bar.w * this.bossGhost / boss.maxHp), bar.h);
-      g.fillRect(armoured ? C.DARK_GREY : C.RED, bar.x, bar.y, Math.round(bar.w * Math.max(0, boss.hp) / boss.maxHp), bar.h);
-      if (boss instanceof Leviathan) for (const at of boss.marks) g.fillRect(C.BLACK, bar.x + bar.w * at - 1, bar.y, 2, bar.h);
-      g.strokeRect(C.WHITE, bar, 1);
-    }
-
-    this.drawConsole(g);
-    g.alpha = 1;
-  }
-
-  /** Bottom-left console: HP and energy meters, then weapon level, bombs and timers. */
-  private drawConsole(g: Painter): void {
-    const box = this.console;
-    if (box.alpha < 1) return;
-    g.alpha = box.alpha / 255;
-    const p = this.player;
-    const top = box.rect.y;
-    const lowEnergy = p.energy < C.LOW_ENERGY && Math.floor(this.app.now / 300) % 2 === 0;
-    this.drawMeter(g, 'HP', top + 5, p.health / C.PLAYER_HEALTH, C.RED, [255, 157, 136], [156, 38, 53],
-      p.health <= C.PLAYER_HEALTH / 4 ? C.RED : C.GREY);
-    // Energy drains smoothly, so its meter is one unbroken bar.
-    this.drawMeter(g, 'EN', top + 21, p.energy / C.ENERGY_MAX, C.BLUE, [150, 190, 255], [30, 60, 160],
-      lowEnergy ? C.RED : C.GREY, 1);
-    this.drawStatus(g, top + 32);
-  }
-
-  /** A meter (HP, energy, power) split into slots with 4px gaps; each slot fills and
-   *  empties gradually. With one slot it is a single unbroken bar. */
-  private drawMeter(g: Painter, label: string, y: number, frac: number, fill: C.RGB, light: C.RGB, dark: C.RGB,
-    ink: C.RGB, slots = 5): void {
-    const x = this.console.rect.x + 40;
-    const level = clamp(frac, 0, 1);
-    const slotW = (76 - 4 * (slots - 1)) / slots;      // 12 px for five slots, 76 px for one
-    g.text(label, C.TEXT_TINY, ink, this.console.rect.x + 2, y + 3, 'midleft');
-    g.fillRect([18, 18, 30], x - 1, y - 1, 78, 8);
-    for (let i = 0; i < slots; i++) {
-      const left = x + i * (slotW + 4);
-      g.fillRect([60, 60, 75], left, y, slotW, 6);
-      const width = Math.ceil(clamp(level * slots - i, 0, 1) * slotW);
-      if (!width) continue;
-      g.fillRect(fill, left, y, width, 6);
-      g.fillRect(light, left, y, width, 1);
-      g.fillRect(dark, left, y + 5, width, 1);
-    }
-  }
-
-  /** Weapon level, bombs and running power-up timers, below the meters. */
-  private drawStatus(g: Painter, by: number): void {
-    const p = this.player;
-    const bx = this.console.rect.x;
-    // Same five-slot meter as HP, one slot per weapon level.
-    this.drawMeter(g, 'PWR', by + 5, p.weapon / C.MAX_WEAPON_LEVEL, C.ORANGE, [255, 214, 140], [170, 85, 20],
-      p.weapon >= C.MAX_WEAPON_LEVEL ? C.HIGHLIGHT : C.GREY);
-    g.text('BMB', C.TEXT_TINY, C.GREY, bx + 2, by + 30, 'midleft');
-    for (let i = 0; i < C.MAX_BOMBS; i++) {
-      g.image(i < p.bombs ? IMG.powerup_small.bomb : IMG.bomb_empty, bx + 40 + i * 20, by + 22);
-    }
-    let x = bx + 2;
-    const timers: [PowerKind, number, number][] = [
-      ['rapid', p.rapid, C.RAPID_CAP], ['shield', p.shield, C.SHIELD_TIME],
-      ['missile', p.missiles, C.MISSILE_CAP],
-    ];
-    for (const [kind, left, total] of timers) {
-      if (left <= 0) continue;
-      g.image(IMG.powerup_small[kind], x, by + 44);
-      g.bar(new Rect(x + 19, by + 52, 18, 4), left / total, POWERUPS[kind].color);
-      x += 42;
-    }
   }
 }

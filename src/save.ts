@@ -12,7 +12,6 @@ export interface Settings {
   sfx_volume: number;
   screen_shake: boolean;
   show_fps: boolean;
-  fullscreen: boolean;
   difficulty: Difficulty;
   unlocked_stage: number;     // highest stage you can start from (beat a boss to unlock the next)
 }
@@ -30,7 +29,6 @@ export const DEFAULT_SETTINGS: Settings = {
   sfx_volume: 0.5,
   screen_shake: true,
   show_fps: false,
-  fullscreen: false,
   difficulty: 'normal',
   unlocked_stage: 1,
 };
@@ -52,7 +50,6 @@ function cleanSettings(raw: unknown): Settings {
   s.sfx_volume = Math.round(Math.min(1, Math.max(0, s.sfx_volume)) * 100) / 100;
   if (!(s.difficulty in DIFFICULTIES)) s.difficulty = 'normal';
   s.unlocked_stage = Math.min(STAGES.length, Math.max(1, Math.round(s.unlocked_stage)));
-  s.fullscreen = false;       // a browser tab starts windowed
   return s;
 }
 

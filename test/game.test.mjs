@@ -11,6 +11,7 @@ const save = await load('save');
 const { GameScreen } = await load('game');
 const { Beam } = await load('leviathan');
 const { Vec } = await load('gfx');
+const { buildWave } = await load('waves');
 
 beforeEach(() => {
   seed(1);
@@ -64,7 +65,7 @@ test('a higher weapon level keeps every shot of the level before', () => {
 });
 
 test('the expected weapon level never falls and is always a real one', () => {
-  const levels = Array.from({ length: 40 }, (_, i) => C.EXPECTED_LEVEL[i + 1] ?? C.MAX_WEAPON_LEVEL);
+  const levels = Array.from({ length: 40 }, (_, i) => C.expectedLevel(i + 1));
   assert.ok(isSorted(levels));
   for (const level of levels) assert.ok(level in C.WEAPON_PATTERNS);
 });
@@ -80,9 +81,8 @@ test("Leviathan's health is the sum of its parts on every difficulty", () => {
 // -------------------------------------------------------------------- waves ---
 
 test('waves 1 to 70 are in order, and a boss comes on every fifth only', () => {
-  const game = newGame();
   for (let n = 1; n <= 70; n++) {
-    const plan = game.buildWave(n);
+    const plan = buildWave(n);
     assert.ok(plan.length > 0 && isSorted(plan.map(([when]) => when)), `wave ${n}`);
     assert.equal(plan.some(([, kind]) => kind === 'boss'), n % C.BOSS_EVERY === 0, `wave ${n}`);
   }
@@ -91,7 +91,7 @@ test('waves 1 to 70 are in order, and a boss comes on every fifth only', () => {
 test('every kind of enemy in the waves can be spawned', () => {
   const game = newGame();
   const kinds = new Set();
-  for (let n = 1; n <= 70; n++) for (const [, kind] of game.buildWave(n)) kinds.add(kind);
+  for (let n = 1; n <= 70; n++) for (const [, kind] of buildWave(n)) kinds.add(kind);
   for (const kind of kinds) {
     game.enemies = [];
     game.spawn(kind);
@@ -157,6 +157,14 @@ function atSection(index) {
   }), `never reached section ${index}`);
   return game;
 }
+
+test('a saved run with an unknown kind of enemy is refused', () => {
+  const run = snapshot(newGame().app);
+  run.plan = [[1, 'figther']];
+  localStorage.setItem('plane-war-live', JSON.stringify({ ...JSON.parse(localStorage.getItem('plane-war-live')), run }));
+  localStorage.setItem('resume:/', String(Date.now()));
+  assert.equal(live.resume(fakeApp()), false);
+});
 
 test('Leviathan carries over while it moves between sections', () => {
   const game = atSection(1);

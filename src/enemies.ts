@@ -6,7 +6,8 @@ import { Anim, Entity } from './entity';
 import type { GameScreen } from './game';
 import { type Tex, Vec, clamp, rand } from './gfx';
 
-/** Base class: hit points, a white hit-flash, score, rings and drops. */
+/** Base class: hit points, a white hit-flash, score, rings and drops. One that flies off
+ *  the screen is just gone: kill() alone gives nothing, see destroy() in game.ts. */
 export class Enemy extends Entity {
   score = 0;
   rings = 0;
@@ -19,7 +20,6 @@ export class Enemy extends Entity {
   flash = 0;                              // >0 while the white hit-flash shows
   private flashCooldown = 0;              // so constant fire flickers instead of staying white
   ground = false;                         // on the hull below: the plane flies over it, so they never collide
-  escaped = false;                        // left the screen without being destroyed
 
   constructor(image: Tex, x: number, y: number, hp: number) {
     super(image, x, y);
@@ -44,12 +44,6 @@ export class Enemy extends Entity {
   tickFlash(dt: number): void {
     this.flash = Math.max(0, this.flash - dt);
     this.flashCooldown = Math.max(0, this.flashCooldown - dt);
-  }
-
-  /** Gone off-screen: no score, rings or drops. */
-  leave(): void {
-    this.escaped = true;
-    this.kill();
   }
 
   update(_dt: number, _game: GameScreen): void {}
@@ -83,7 +77,7 @@ export class Fighter extends Enemy {
       game.fireOrbs(this.pos.plus(0, 20), 1, 0, true);
     }
     this.sync();
-    if (this.rect.top > C.HEIGHT) this.leave();
+    if (this.rect.top > C.HEIGHT) this.kill();
   }
 }
 
@@ -115,7 +109,7 @@ export class Ace extends Enemy {
       game.fireFireballs(this, 1);      // and leaves a slow fireball drifting off each wing
     }
     this.sync();
-    if (t >= 1) this.leave();
+    if (t >= 1) this.kill();
   }
 }
 
@@ -156,7 +150,7 @@ export class Drone extends Enemy {
     this.pos.y += C.DRONE.speed * dt;
     this.pos.x = this.baseX + C.DRONE.sway * Math.sin(this.time * C.DRONE.sway_speed + this.phase);
     this.setImage(this.anim.update(dt));
-    if (this.rect.top > C.HEIGHT) this.leave();
+    if (this.rect.top > C.HEIGHT) this.kill();
   }
 }
 
@@ -217,7 +211,7 @@ export class Gunship extends Enemy {
         game.smoke(this);
       }
     }
-    if (this.state === 'leave' && this.rect.bottom < 0) this.leave();
+    if (this.state === 'leave' && this.rect.bottom < 0) this.kill();
   }
 }
 
@@ -258,7 +252,7 @@ export class Patrol extends Enemy {
       this.pos.x = this.origin + 44 * Math.sin(this.age * 1.5);
     }
     this.sync();
-    if (this.rect.top > C.HEIGHT) { this.leave(); return; }
+    if (this.rect.top > C.HEIGHT) { this.kill(); return; }
     this.cooldown -= dt;
     if (this.cooldown > 0 || this.pos.y > 410) return;
     this.cooldown = 2;

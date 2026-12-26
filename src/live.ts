@@ -26,6 +26,7 @@ import { PowerUp, Ring } from './pickups';
 import { GameOver } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
 import { MILESTONE } from './site';
+import { isSpawnKind } from './waves';
 
 const LIVE_KEY = 'plane-war-live';
 const RESUME_KEY = 'resume:';       // + the page's path; the site stores Date.now() there
@@ -200,7 +201,10 @@ function loadRun(app: App, run: Data): GameScreen {
   if (!Number.isInteger(map) || map < 0 || map >= IMG.backgrounds.length) throw new Error('bad map');
   // Keep the scroll position inside the map, whatever was saved.
   g.bgY = (g.bgY as number) % IMG.backgrounds[map].h;
-  g.plan = (run.plan as [number, string][]).map(([when, kind]) => [Number(when), String(kind)]);
+  g.plan = (run.plan as [number, string][]).map(([when, kind]) => {
+    if (!isSpawnKind(kind)) throw new Error('bad enemy kind');
+    return [Number(when), kind];
+  });
   const banner = run.banner as { title: string; sub: string; color: number[]; left: number } | null;
   g.banner = banner ? { title: String(banner.title), sub: String(banner.sub), color: banner.color.map(Number), left: Number(banner.left) } : null;
   load(game.player, run.player as Data);
