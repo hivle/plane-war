@@ -397,9 +397,8 @@ export class GameScreen extends Screen {
       const wing = unit.pos.plus(side * unit.rect.w * 0.4, unit.rect.h * 0.15);
       for (let i = 0; i < count; i++) {
         const off = inner + (outer - inner) * (count > 1 ? i / (count - 1) : 0.5);
-        // 90 degrees is straight down; a positive offset swings toward that wing's side
-        // The new wings reach the screen edges. Sweep inward so the old
-        // spinning fireballs stay in play instead of immediately disappearing.
+        // 90 degrees is straight down. A boss's wings reach the edges of the screen, so its
+        // fireballs fan inward: outward they would be gone at once.
         const angle = unit.size === 'boss' ? 90 + side * (off - 12) : 90 - side * off;
         this.shots.push(new Fireball(wing, Vec.polar(speed, angle), C.ORB_DAMAGE));
       }

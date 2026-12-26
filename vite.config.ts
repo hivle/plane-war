@@ -15,7 +15,7 @@ function buildId(): string {
 
 // One version of the game: every build ships everything in resources/, unchanged.
 export default defineConfig({
-  base: './',                   // works at henrywu.app/ and at <user>.github.io/<repo>/
+  base: './',                   // addresses relative to index.html, so the game works in any folder
   publicDir: 'resources',       // art, sound and the font are served as they are
   define: { __BUILD__: JSON.stringify(buildId()) },
   build: { outDir: 'dist', chunkSizeWarningLimit: 2000 },

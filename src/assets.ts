@@ -319,8 +319,8 @@ export function buildPictures(scene: Phaser.Scene): void {
   for (const key of Object.keys(PICTURES)) scene.textures.remove(`file_${key}`);
 }
 
-/** Distinct "author - licence" entries from resources/CREDITS.md (a markdown table with
- *  columns: file | source | author | licence). */
+/** Distinct "author - licence" entries from resources/CREDITS.md (the markdown table with
+ *  columns: file | source | author | licence. Its other table has fewer, so it is skipped). */
 export function assetCredits(scene: Phaser.Scene): string[] {
   const text: string = scene.cache.text.get('credits') || '';
   const entries: string[] = [];

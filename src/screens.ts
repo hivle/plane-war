@@ -1,116 +1,26 @@
-/** Menus and overlay screens. Each one is a Screen on the App's stack. */
-import { type App, Screen } from './app';
+/** Menus and overlay screens, except How to Play (help.ts). Each one is a Screen on the
+ *  App's stack. */
+import type { App } from './app';
 import * as assets from './assets';
-import { IMG, POWER_KINDS } from './assets';
+import { IMG } from './assets';
 import * as C from './config';
-import { Anim } from './entity';
 import { GameScreen } from './game';
-import { Rect, fitBox, rand, randInt, type Tex } from './gfx';
+import { Rect } from './gfx';
+import { HowToPlay } from './help';
+import { MenuScreen } from './menuScreen';
 import type { Painter } from './painter';
-import { POWERUPS } from './pickups';
 import * as save from './save';
 import * as site from './site';
-import { BACK, Button, CONFIRM, Choice, type GameEvent, Menu, NAV_LEFT, NAV_RIGHT, Slider, Toggle, safe } from './ui';
+import { BACK, Button, CONFIRM, Choice, type GameEvent, Slider, Toggle, safe } from './ui';
 
 const CX = C.WIDTH / 2;
-
-// ----------------------------------------------------------------- backdrop ---
-
-/** Menu background: the title picture with enemy planes drifting past. */
-class Backdrop {
-  private flyers: { x: number; y: number; vx: number; vy: number; anim: Anim }[] = [];
-  private timer = 0.5;
-
-  /** What flies past: mostly small planes, now and then a big one. */
-  private static kinds(): Tex[][] {
-    const { fighter, ace, drone, patrol, flagship } = IMG;
-    return [[fighter], [fighter], [fighter], drone, drone, drone, [ace], [ace], patrol.dart, patrol.dart,
-      patrol.swift, patrol.swift, patrol.kite, patrol.kite, [flagship.carrier], [flagship.warlord]];
-  }
-
-  update(dt: number): void {
-    this.timer -= dt;
-    if (this.timer <= 0) {
-      this.timer = rand(1.8, 3.5);
-      const kinds = Backdrop.kinds();
-      const anim = new Anim(kinds[randInt(0, kinds.length - 1)], 0.06);
-      this.flyers.push({ x: rand(30, C.WIDTH - 30), y: -60, vx: rand(-20, 20), vy: rand(70, 120), anim });
-    }
-    for (const f of this.flyers) {
-      f.x += f.vx * dt;
-      f.y += f.vy * dt;
-      f.anim.update(dt);
-    }
-    this.flyers = this.flyers.filter((f) => f.y < C.HEIGHT + 60);
-  }
-
-  draw(p: Painter): void {
-    p.image(IMG.menu_bg, 0, 0);
-    for (const f of this.flyers) p.imageCentered(f.anim.image, f.x, f.y);
-    p.dim(90);
-  }
-}
-
-let sharedBackdrop: Backdrop | null = null;
-const backdrop = (): Backdrop => (sharedBackdrop ??= new Backdrop());
-
-// -------------------------------------------------------------- menu screen ---
-
-interface MenuOptions { top?: number; spacing?: number; size?: number; width?: number; overlay?: boolean; }
-
-/** A titled screen with a keyboard/mouse menu. Esc/Backspace goes back. */
-class MenuScreen extends Screen {
-  title = '';
-  menu: Menu;
-  time = 0;
-
-  constructor(app: App, items: Button[], o: MenuOptions = {}) {
-    super(app);
-    this.overlay = o.overlay ?? false;
-    this.menu = new Menu(items, o.top ?? 250, o.spacing ?? 42, o.size ?? C.TEXT_MEDIUM, o.width ?? 280);
-  }
-
-  handleEvent(ev: GameEvent): void {
-    if (ev.type === 'key' && BACK.includes(ev.code)) this.back();
-    else this.menu.handleEvent(ev);
-  }
-
-  back(): void {
-    assets.play('menu_back');
-    this.app.pop();
-  }
-
-  update(dt: number): void {
-    this.time += dt;
-    if (!this.overlay) backdrop().update(dt);
-  }
-
-  drawBackground(p: Painter): void {
-    if (this.overlay) p.dim(170);
-    else backdrop().draw(p);
-  }
-
-  draw(p: Painter): void {
-    this.drawBackground(p);
-    if (this.title) p.text(this.title, C.TEXT_LARGE, C.WHITE, CX, 150);
-    this.menu.draw(p, this.app.now);
-    this.drawHint(p);
-  }
-
-  /** Help text for the selected item: under the menu on overlays (the game's HUD
-   *  is at the bottom of the screen there), at the bottom otherwise. */
-  drawHint(p: Painter): void {
-    if (!this.menu.hint) return;
-    const rows = this.menu.rows;
-    p.text(this.menu.hint, C.TEXT_TINY, C.GREY, CX, this.overlay ? rows[rows.length - 1].bottom + 28 : C.HEIGHT - 40);
-  }
-}
 
 // ---------------------------------------------------------------- main menu ---
 
 export class MainMenu extends MenuScreen {
   constructor(app: App) {
-    super(app, [
+    super(app);
+    this.setMenu([
       new Button('PLAY', () => app.push(new DifficultyMenu(app)), 'START A NEW GAME'),
       new Button('HIGH SCORES', () => app.push(new HighScores(app)), 'THE TOP 10 PILOTS'),
       new Button('HOW TO PLAY', () => app.push(new HowToPlay(app)), 'CONTROLS - POWER-UPS - ENEMIES'),
@@ -146,10 +56,10 @@ class DifficultyMenu extends MenuScreen {
   title = 'DIFFICULTY';
 
   constructor(app: App) {
-    super(app, [], { top: 270 });
+    super(app);
     const items = C.DIFFICULTY_NAMES.map((name) => new Button(name.toUpperCase(), () => this.start(name), DIFFICULTY_TEXT[name]));
     items.push(new Button('BACK', () => this.back(), 'RETURN TO THE MAIN MENU'));
-    this.menu = new Menu(items, 270, 42, C.TEXT_MEDIUM, 280);
+    this.setMenu(items, { top: 270 });
     this.menu.index = Math.max(0, C.DIFFICULTY_NAMES.indexOf(app.settings.difficulty));
   }
 
@@ -172,7 +82,7 @@ class StageSelect extends MenuScreen {
   private unlocked: number;
 
   constructor(app: App, difficulty: C.Difficulty) {
-    super(app, []);
+    super(app);
     this.unlocked = app.settings.unlocked_stage;
     const items = C.STAGES.map((stage, i) => {
       if (i < this.unlocked) {
@@ -183,7 +93,7 @@ class StageSelect extends MenuScreen {
         `BEAT THE ${C.BOSSES[C.STAGES[i - 1].boss].name} TO UNLOCK`);
     });
     items.push(new Button('BACK', () => this.back(), 'CHOOSE ANOTHER DIFFICULTY'));
-    this.menu = new Menu(items, 386, 33, C.TEXT_MEDIUM, 280);
+    this.setMenu(items, { top: 386, spacing: 33 });
   }
 
   draw(p: Painter): void {
@@ -211,14 +121,14 @@ export class SettingsMenu extends MenuScreen {
   title = 'SETTINGS';
 
   constructor(app: App, overlay = false) {
-    super(app, [], { overlay });
+    super(app, overlay);
     const s = app.settings;
     const audio = (): void => app.applyAudio();
     const sfxChanged = (): void => {
       app.applyAudio();
       assets.play('hit');       // let the player hear the new volume
     };
-    this.menu = new Menu([
+    this.setMenu([
       new Toggle('MUSIC', () => s.music_on, (v) => { s.music_on = v; audio(); }, 'TURN THE SOUNDTRACK ON OR OFF'),
       new Slider('MUSIC VOL', () => s.music_volume, (v) => { s.music_volume = v; audio(); }, 'LEFT AND RIGHT CHANGE THE VOLUME'),
       new Slider('SOUND FX', () => s.sfx_volume, (v) => { s.sfx_volume = v; sfxChanged(); }, 'LEFT AND RIGHT CHANGE THE VOLUME'),
@@ -228,7 +138,7 @@ export class SettingsMenu extends MenuScreen {
         (v) => { s.difficulty = v; }, 'DEFAULT CHOICE ON THE PLAY SCREEN'),
       new Button('RESET SCORES', () => this.confirmReset(), 'ERASE THE HIGH SCORE TABLE'),
       new Button('BACK', () => this.back(), 'SAVE AND RETURN'),
-    ], 215, 40, C.TEXT_SMALL, 340);
+    ], { top: 215, spacing: 40, size: C.TEXT_SMALL, width: 340 });
     this.hidesOverlays = overlay;     // opened from pause: hide the pause menu behind it
   }
 
@@ -248,9 +158,9 @@ export class SettingsMenu extends MenuScreen {
 /** Yes/No dialog drawn over the current screen. */
 class Confirm extends MenuScreen {
   constructor(app: App, private question: string, private onYes: () => void) {
-    super(app, [], { overlay: true });
-    this.menu = new Menu([new Button('NO', () => this.back()), new Button('YES', () => this.yes())],
-      C.HEIGHT / 2 + 20, 42, C.TEXT_MEDIUM, 160);
+    super(app, true);
+    this.setMenu([new Button('NO', () => this.back()), new Button('YES', () => this.yes())],
+      { top: C.HEIGHT / 2 + 20, width: 160 });
   }
 
   yes(): void {
@@ -273,8 +183,8 @@ class HighScores extends MenuScreen {
   title = 'HIGH SCORES';
 
   constructor(app: App, private highlight = -1) {
-    super(app, [], {});
-    this.menu = new Menu([new Button('BACK', () => this.back())], C.HEIGHT - 90, 42, C.TEXT_MEDIUM, 280);
+    super(app);
+    this.backButton(C.HEIGHT - 90);
   }
 
   draw(p: Painter): void {
@@ -303,136 +213,6 @@ class HighScores extends MenuScreen {
   }
 }
 
-// -------------------------------------------------------------- how to play ---
-
-const PAGES = ['CONTROLS', 'POWER-UPS', 'ENEMIES', 'PATROLS', 'BOSSES'];
-
-const helpIcons = new Map<string, Tex>();     // scaled enemy and boss pictures, made once
-
-/** Pages: controls, power-ups, enemies and bosses. Left/Right turns pages. */
-export class HowToPlay extends MenuScreen {
-  private page = 0;
-
-  constructor(app: App, overlay = false) {
-    super(app, [], { overlay });
-    this.menu = new Menu([new Button('BACK', () => this.back())], C.HEIGHT - 70, 42, C.TEXT_MEDIUM, 280);
-    this.hidesOverlays = overlay;
-  }
-
-  handleEvent(ev: GameEvent): void {
-    if (ev.type === 'key' && (NAV_LEFT.includes(ev.code) || NAV_RIGHT.includes(ev.code))) {
-      this.turn(NAV_LEFT.includes(ev.code) ? -1 : 1);
-    } else if (ev.type === 'down' && ev.y < 160) {
-      this.turn(ev.x > CX ? 1 : -1);
-    } else {
-      super.handleEvent(ev);
-    }
-  }
-
-  private turn(step: number): void {
-    this.page = (this.page + step + PAGES.length) % PAGES.length;
-    assets.play('menu_move');
-  }
-
-  draw(p: Painter): void {
-    this.drawBackground(p);
-    p.text('HOW TO PLAY', C.TEXT_LARGE, C.WHITE, CX, 80);
-    const title = p.text(PAGES[this.page], C.TEXT_MEDIUM, C.HIGHLIGHT, CX, 130);
-    p.arrow(C.HIGHLIGHT, title.left - 22, 130, -1, 7);
-    p.arrow(C.HIGHLIGHT, title.right + 22, 130, 1, 7);
-    const box = new Rect(20, 160, C.WIDTH - 40, 440);
-    p.panel(box, 190);
-    [this.controls, this.powerups, this.enemies, this.patrols, this.bosses][this.page].call(this, p, box);
-    p.text(`PAGE ${this.page + 1} OF ${PAGES.length} - LEFT AND RIGHT TO TURN`, C.TEXT_TINY, C.GREY, CX, box.bottom - 16);
-    this.menu.draw(p, this.app.now);
-  }
-
-  private controls(p: Painter, box: Rect): void {
-    const rows = [
-      ['WASD', 'FLY'], ['ARROWS', 'ALSO FLY'], ['SHIFT', 'BOOST WHILE MOVING'],
-      ['X OR B', 'DROP A BOMB'], ['P OR ESC', 'PAUSE'],
-      ['FIRE', 'AUTOMATIC'], ['ENERGY', 'RINGS AND ENERGY PICK-UPS'], ['RINGS', 'RAISE THE MULTIPLIER'],
-      ['COINS', 'SCORE AND BONUS PICKUPS'], ['BOSS', 'EVERY 5TH WAVE'],
-    ];
-    let y = box.top + 30;
-    for (const [key, what] of rows) {
-      p.text(key, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 18, y, 'midleft');
-      p.text(what, C.TEXT_TINY, C.WHITE, box.right - 18, y, 'midright');
-      y += 38;
-    }
-  }
-
-  private powerups(p: Painter, box: Rect): void {
-    let y = box.top + 30;
-    for (const kind of POWER_KINDS) {
-      const info = POWERUPS[kind];
-      p.imageCentered(IMG.powerup[kind], box.left + 34, y);
-      p.text(info.name, C.TEXT_SMALL, info.color, box.left + 62, y, 'midleft');
-      p.text(info.desc, C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
-      y += 33;
-    }
-    p.imageCentered(IMG.ring[0], box.left + 34, y);
-    p.text('RING', C.TEXT_SMALL, C.GREEN, box.left + 62, y, 'midleft');
-    p.text('RAISE THE MULTIPLIER', C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
-    y += 33;
-    p.imageCentered(IMG.coin[0], box.left + 34, y);
-    p.text('COIN', C.TEXT_SMALL, C.HIGHLIGHT, box.left + 62, y, 'midleft');
-    p.text(`${C.COINS_PER_BONUS} FOR RAPID OR REPAIR`, C.TEXT_TINY, C.WHITE, box.right - 16, y, 'midright');
-  }
-
-  private enemies(p: Painter, box: Rect): void {
-    const rows: [Tex, string, string][] = [
-      [IMG.fighter, 'FIGHTER', 'DIVES AT YOU - LATER WAVES SHOOT'],
-      [IMG.ace, 'ACE', 'FAST SPREAD SHOTS - DROPS A PICK-UP'],
-      [IMG.drone[0], 'DRONE', 'WEAVES IN FORMATIONS'],
-      [IMG.gunship[3], 'GUNSHIP', 'FIRES ROCKETS - ESCAPES IF IGNORED'],
-    ];
-    let y = box.top + 56;
-    for (const [image, name, desc] of rows) {
-      p.imageCentered(this.icon(name, image, 50, 66), box.left + 40, y);
-      p.text(name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 80, y - 10, 'midleft');
-      p.text(desc, C.TEXT_TINY, C.WHITE, box.left + 80, y + 12, 'midleft');
-      y += 92;
-    }
-  }
-
-  private patrols(p: Painter, box: Rect): void {
-    const rows: [C.PatrolKey, string][] = [
-      ['dart', 'DIVES DIAGONALLY AND FIRES ONCE'],
-      ['swift', 'WEAVES AND FIRES A THREE WAY FAN'],
-      ['kite', 'LEAVES SPINNING FIREBALLS'],
-      ['dreadnought', 'TWIN PODS FIRE IN TURNS'],
-      ['carrier', 'LAUNCHES A PAIR OF DRONES'],
-      ['warlord', 'FIRES ROTATING BURSTS'],
-    ];
-    rows.forEach(([key, desc], i) => {
-      const y = box.top + 40 + i * 66;
-      p.imageCentered(this.icon(key, IMG.patrol[key][0], 54, 55), box.left + 40, y);
-      p.text(key.toUpperCase(), C.TEXT_SMALL, C.HIGHLIGHT, box.left + 80, y - 10, 'midleft');
-      p.text(desc, C.TEXT_TINY, C.WHITE, box.left + 80, y + 12, 'midleft');
-    });
-  }
-
-  private bosses(p: Painter, box: Rect): void {
-    let y = box.top + 34;
-    C.STAGES.forEach((stage, i) => {
-      const boss = C.BOSSES[stage.boss];
-      p.imageCentered(this.icon(boss.name, stage.boss === 'leviathan' ? IMG.leviathan.icon : IMG.boss[stage.boss][0], 65, 50), box.left + 46, y);
-      p.text(boss.name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 92, y - 17, 'midleft');
-      p.text(`STAGE ${i + 1} - ${stage.name}`, C.TEXT_TINY, C.GREY, box.left + 92, y + 2, 'midleft');
-      p.text(boss.about, C.TEXT_TINY, C.WHITE, box.left + 92, y + 17, 'midleft');
-      y += 56;
-    });
-  }
-
-  /** Scaled picture for a help page, made once. */
-  private icon(name: string, image: Tex, w: number, h: number): Tex {
-    let icon = helpIcons.get(name);
-    if (!icon) helpIcons.set(name, icon = fitBox(image, w, h));
-    return icon;
-  }
-}
-
 // ------------------------------------------------------------------ credits ---
 
 const CREDIT_LINES = [
@@ -447,8 +227,8 @@ class Credits extends MenuScreen {
   private assets: string[];     // authors of the free assets, read from resources/CREDITS.md
 
   constructor(app: App) {
-    super(app, [], {});
-    this.menu = new Menu([new Button('BACK', () => this.back())], C.HEIGHT - 70, 42, C.TEXT_MEDIUM, 280);
+    super(app);
+    this.backButton(C.HEIGHT - 70);
     this.assets = assets.assetCredits(app.scene).map((entry) => safe(entry).slice(0, 44)).slice(0, 8);
   }
 
@@ -467,7 +247,8 @@ class Credits extends MenuScreen {
       p.text(entry, C.TEXT_TINY, C.WHITE, CX, y);
       y += 18;
     }
-    p.text('FULL LIST IN RESOURCES - CREDITS.MD', C.TEXT_TINY, C.DARK_GREY, CX, y + 8);
+    p.text('SOME ART HAS NO RECORDED SOURCE', C.TEXT_TINY, C.GREY, CX, y + 8);
+    p.text('FULL LIST IN RESOURCES - CREDITS.MD', C.TEXT_TINY, C.DARK_GREY, CX, y + 26);
     this.menu.draw(p, this.app.now);
   }
 }
@@ -478,13 +259,14 @@ export class PauseMenu extends MenuScreen {
   title = 'PAUSED';
 
   constructor(app: App, private game: GameScreen) {
-    super(app, [
+    super(app, true);
+    this.setMenu([
       new Button('RESUME', () => this.back(), 'BACK TO THE FIGHT - P OR ESC'),
       new Button('RESTART', () => this.restart(), 'START THIS DIFFICULTY OVER'),
       new Button('SETTINGS', () => app.push(new SettingsMenu(app, true)), 'SOUND AND DISPLAY'),
       new Button('HOW TO PLAY', () => app.push(new HowToPlay(app, true)), 'CONTROLS AND POWER-UPS'),
       new Button('MAIN MENU', () => this.toMenu(), 'ABANDON THIS RUN'),
-    ], { top: 250, spacing: 42, overlay: true });
+    ]);
   }
 
   handleEvent(ev: GameEvent): void {
@@ -534,12 +316,12 @@ export class GameOver extends MenuScreen {
   private rank = -1;
 
   constructor(app: App, private game: GameScreen) {
-    super(app, [], { overlay: true });
-    this.menu = new Menu([
+    super(app, true);
+    this.setMenu([
       new Button('RETRY', () => this.retry(), 'SAME DIFFICULTY - R ALSO WORKS'),
       new Button('HIGH SCORES', () => app.push(new HighScores(app, this.rank)), 'SEE THE TABLE'),
       new Button('MAIN MENU', () => app.reset(new MainMenu(app)), 'BACK TO THE TITLE SCREEN'),
-    ], 470, 42, C.TEXT_MEDIUM, 280);
+    ], { top: 470 });
     this.entering = save.qualifies(app.scores, game.score);
     assets.play('game_over');
   }

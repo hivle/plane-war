@@ -7,7 +7,7 @@ import type { Player } from './player';
 
 // -------------------------------------------------------------- score rings ---
 
-/** Shared movement, with the pickup type retained across tab transfers. */
+/** A green score ring, or every third time a gold coin: only the picture and the worth differ. */
 export class Ring extends Entity {
   private anim: Anim;
   private vel: Vec;

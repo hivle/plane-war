@@ -61,8 +61,8 @@ carry on in this one.
 | Lost Valley | Phoenix | Wing sweeps, homing rockets and, near the end, a beam |
 | Stratosphere | Leviathan | Four gun decks, then the reactor core |
 
-Leviathan is the long fight at the end: two and a half to three and a half
-minutes, against about half a minute for the others. The ship is wider than the
+Leviathan is the long fight at the end: two and a half to four minutes,
+against up to about half a minute for the others. The ship is wider than the
 screen and nearly four screens long. You fly over it, so touching the hull does
 no harm. It slides down the screen and stops at five sections:
 
@@ -91,7 +91,7 @@ the bottom-left console. Every ring or coin tops it up a little and an ENERGY
 pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.06 to
 the multiplier. Every third pickup is a gold coin
 worth triple the base points. Every 50 coins grant Repair at 70 health or
-less, or Rapid otherwise. Boss bays release drones or darts. Pulse clears
+less, or Rapid otherwise. The bays in a boss's wings slide open to release drones or darts. Pulse clears
 shots and drops up to four pickups. Bank adds half a multiplier level and
 collects all rings and coins, and Salvo launches
 six missiles. See How to Play for the full roster.
@@ -120,7 +120,8 @@ the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-See [credits](resources/CREDITS.md) for the original assets. The stage 1 theme (`resources/sound/stage1.ogg`, with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen straight into Desert Canyon.
+[ASSETS.md](resources/ASSETS.md) says what every file is for and how to replace one.
+[CREDITS.md](resources/CREDITS.md) lists the free (CC0) art, music and sound, and the art whose source was not recorded. The stage 1 theme (`resources/sound/stage1.ogg`, with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen straight into Desert Canyon.
 
 ## Project layout
 
@@ -141,13 +142,15 @@ src/
   leviathan.ts    # The full-screen boss: the ship, its guns, beams and core
   pickups.ts      # Score rings, coins and power-ups
   effects.ts      # Explosions, sparks and smoke
+  menuScreen.ts   # What every menu screen is built on, and the moving background
   screens.ts      # Menus: main menu, difficulty, stage select, settings, high scores,
-                  # how to play, credits, pause, game over
+                  # credits, pause, game over
+  help.ts         # The How to Play pages
   ui.ts           # The keyboard/mouse menu and its items
   painter.ts      # Drawing: images, text and shapes, redrawn every frame
   gfx.ts          # Preparing pictures (cut, scale, turn, tint) and pixel-perfect hit masks
   assets.ts       # The list of art and sound files, sound effects and music
-  arcadeArt.ts    # Pictures drawn by the code: moving boss parts, coins, shots, the POWER 5 plane
+  arcadeArt.ts    # Pictures drawn by the code: moving boss parts, bay doors, coins, shots, the POWER 5 plane
   save.ts         # Settings and high scores (browser storage)
   live.ts         # Carries a run over when the games site opens it in a new tab
 test/             # npm test and npm run replay: the real game code, run without a browser
