@@ -415,8 +415,8 @@ export class GameScreen extends Screen {
     this.enemySound('rocket');
   }
 
-  /** A beam straight down from `pos`, after a second's warning. It stays fixed to the ship. */
-  fireBeam(pos: Vec, bow: number): void {
+  /** A beam straight down from `pos`, after a second's warning. Leviathan's follow its `bow` as it rocks. */
+  fireBeam(pos: Vec, bow = pos.y): void {
     if (this.deadTimer !== null) return;
     this.shots.push(new Beam(pos, bow - pos.y));
     this.enemySound('enemy_shoot');
@@ -470,7 +470,7 @@ export class GameScreen extends Screen {
       const nx = clamp(c.x, r.left, r.right), ny = clamp(c.y, r.top, r.bottom);
       if ((nx - c.x) ** 2 + (ny - c.y) ** 2 <= r2) {
         wave.hit.add(enemy);
-        this.hurtEnemy(enemy, C.BOMB_DAMAGE);
+        this.hurtEnemy(enemy, enemy instanceof StageBoss ? Math.max(C.BOMB_DAMAGE, round(enemy.maxHp * C.BOMB_BOSS_SHARE)) : C.BOMB_DAMAGE);
       }
     }
     if (wave.radius >= C.SHOCKWAVE_RADIUS) this.shockwave = null;
@@ -668,7 +668,7 @@ export class GameScreen extends Screen {
   }
 
   /** A stage of a boss fight is over: its shots turn into rings and it drops a power-up. */
-  private bossPause(x: number, y: number, dropY: number): void {
+  private bossPause(x: number, y: number, dropY: number, gift = this.underpowered ? 'power' : this.choosePowerup()): void {
     this.cancelShots(true);
     this.spawnRings(new Vec(x, y), Math.ceil(C.BOSS.phase_rings / 2));
     for (let i = 0; i < 4; i++) {
@@ -677,7 +677,7 @@ export class GameScreen extends Screen {
     this.hitstop = Math.max(this.hitstop, C.HITSTOP.phase);
     this.addShake(10);
     this.flash = 0.2;
-    this.drop(this.underpowered ? 'power' : this.choosePowerup(), new Vec(x, dropY));
+    this.drop(gift, new Vec(x, dropY));
     assets.play('phase');
   }
 
@@ -695,7 +695,8 @@ export class GameScreen extends Screen {
 
   /** The boss changed phase. */
   bossPhaseBreak(boss: Boss): void {
-    this.bossPause(boss.pos.x, boss.pos.y, boss.pos.y + boss.rect.h / 2);
+    const repair = boss instanceof StageBoss && boss.phase === 3 && this.player.health < C.BOSS.low_health;
+    this.bossPause(boss.pos.x, boss.pos.y, boss.pos.y + boss.rect.h / 2, repair ? 'heal' : undefined);
     this.banner = { title: `PHASE ${boss.phase}`, sub: `THE ${boss.name} FIGHTS HARDER`, color: C.ORANGE, left: 1.6 };
     site.progress(this, `The boss ${boss.name} enters phase ${boss.phase}`);
   }

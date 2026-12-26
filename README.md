@@ -58,7 +58,7 @@ carry on in this one.
 | Night Front | Eclipse | Reversing spirals |
 | Frost Pass | Blizzard | Shifting gaps in a wall of shots |
 | Ash Ridge | Furnace | Ring bursts and drone escorts |
-| Lost Valley | Phoenix | Wing sweeps and homing rockets |
+| Lost Valley | Phoenix | Wing sweeps, homing rockets and, near the end, a beam |
 | Stratosphere | Leviathan | Four gun decks, then the reactor core |
 
 Leviathan is the long fight at the end: two and a half to three and a half

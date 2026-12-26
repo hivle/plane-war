@@ -357,6 +357,65 @@ test('Leviathan carries over in the middle of a beam', () => {
   checkCarriesOver(game);
 });
 
+/** The boss of a stage as it starts phase 3, with `health` left in the plane. */
+function atPhase3(stage, health = C.PLAYER_HEALTH) {
+  const game = newGame(stage);
+  jumpTo(game, (stage + 1) * C.BOSS_EVERY);
+  assert.ok(play(game, 20, () => game.boss && !game.boss.entering));
+  game.boss.hp = Math.round(game.boss.maxHp * C.BOSS.phases[1]);
+  game.powerups = [];
+  game.player.health = health;
+  game.boss.update(1 / 60, game);
+  assert.equal(game.boss.phase, 3);
+  return game;
+}
+
+test('the flying bosses drop REPAIR in phase 3 to a badly hurt plane, and fight on', () => {
+  C.STAGES.slice(0, -1).forEach(({ boss }, stage) => {
+    const game = atPhase3(stage, C.BOSS.low_health - 1);
+    assert.deepEqual(game.powerups.map(({ kind }) => kind), ['heal'], boss);
+    game.boss.maxHp = 1e6;
+    game.boss.hp = 2e5;                 // it lasts through the whole test
+    play(game, 20);
+    checkNumbers(game);
+    checkCarriesOver(game);
+  });
+});
+
+test("PHOENIX's beam comes from each wing in turn, stays there and carries over", () => {
+  const game = atPhase3(C.STAGES.findIndex(({ boss }) => boss === 'phoenix'));
+  game.boss.maxHp = 1e6;
+  game.boss.hp = 2e5;
+  const beam = () => game.shots.find((shot) => shot instanceof Beam);
+  const sides = [];
+  for (let n = 0; n < 3; n++) {
+    assert.ok(play(game, 15, () => beam() && !beam().harmless), 'no beam');
+    const offset = beam().pos.x - game.boss.pos.x;
+    sides.push(Math.sign(offset));
+    checkCarriesOver(game);
+    assert.ok(play(game, 3, () => {
+      if (beam()) assert.equal(beam().pos.x - game.boss.pos.x, offset);
+      return !beam();
+    }));
+  }
+  assert.deepEqual(sides, [-1, 1, -1]);
+});
+
+test('a bomb takes a real bite out of a flying boss', () => {
+  for (const [stage, { boss }] of C.STAGES.slice(0, -1).entries()) {
+    const game = newGame(stage);
+    Object.assign(game, { plan: [], enemies: [] });
+    game.spawnBoss(boss, 1);
+    game.boss.entering = false;
+    game.boss.pos.y = C.BOSS.y;
+    game.boss.sync();
+    game.bomb();
+    for (let n = 0; n < 60; n++) game.updateShockwave(1 / 60);
+    const lost = game.boss.maxHp - game.boss.hp;
+    assert.equal(lost, Math.max(C.BOMB_DAMAGE, Math.round(game.boss.maxHp * C.BOMB_BOSS_SHARE)), boss);
+  }
+});
+
 test("Leviathan's last beam projector leaves time to shoot back at it", () => {
   const game = atSection(3);
   assert.ok(play(game, 20, () => !game.boss.moving));

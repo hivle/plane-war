@@ -382,7 +382,8 @@ const FADE = 0.12;                  // seconds a beam takes to die away, when it
 const beamMask = new Mask(L.beam_width, C.HEIGHT, new Uint8Array(L.beam_width * C.HEIGHT).fill(1));
 
 /** A thin flickering line for a second, then a beam down to the bottom of the screen.
- *  It hits the plane once at most and burns on. It is fixed to the ship, `up` px from the bow. */
+ *  It hits the plane once at most and burns on. Leviathan's are fixed to the ship, `up` px
+ *  from the bow; PHOENIX holds still under its own. */
 export class Beam extends EnemyShot {
   private age = 0;
   spent = false;                    // it has hit once; it burns on but can't hit again

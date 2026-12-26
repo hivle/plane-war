@@ -85,6 +85,7 @@ export const MISSILE_DAMAGE = 3;
 
 // --- Bombs -------------------------------------------------------------------------
 export const BOMB_DAMAGE = 30;        // to every enemy on screen the shockwave reaches
+export const BOMB_BOSS_SHARE = 0.04;  // a flying boss loses at least this much of its full health to one
 export const BOMB_INVULN = 1.5;
 export const BOMB_LOCKOUT = 1.0;      // seconds before another bomb can be dropped
 export const SHOCKWAVE_TIME = 0.45;   // seconds for the shockwave to reach full size
@@ -143,6 +144,7 @@ export const GUNSHIP = {
 // with this much health left, and swing from side to side faster in each (radians/s).
 export const BOSS = {
   y: 150, break_time: 1.5, phase_rings: 8, death_rings: 20, score: 20000,
+  low_health: 70,                     // its phase 3 drops REPAIR to a plane with less than this
   phases: [0.6, 0.3] as const, sweep: [0.6, 0.85, 1.15] as const,
 };
 // Every boss also breathes waves of slow, spinning fireballs from both wings (Gunships
@@ -208,7 +210,7 @@ export const BOSSES = {
   eclipse:  { name: 'ECLIPSE', hp: 1400, about: 'REVERSING SPIRAL BURSTS' },
   blizzard: { name: 'BLIZZARD', hp: 1650, about: 'FIND THE GAP IN THE ICE WALL' },
   furnace:  { name: 'FURNACE', hp: 2000, about: 'RING BURSTS AND DRONE ESCORTS' },
-  phoenix:  { name: 'PHOENIX', hp: 2250, about: 'SWEEPS AND HOMING ROCKETS' },
+  phoenix:  { name: 'PHOENIX', hp: 2250, about: 'SWEEPS, ROCKETS AND A BEAM' },
   leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
 };
 export type BossKey = keyof typeof BOSSES;

@@ -110,25 +110,40 @@ export abstract class Boss extends Enemy {
   protected abstract attack(dt: number, game: GameScreen): void;
 }
 
-/** All six fights use the original entry, phase transitions and spinning fireballs. */
-const BAY_OFFSETS: Record<C.FlyerKey, [number, number]> = {
-  rotor: [57, 8], manta: [69, -10], eclipse: [94, -30],
-  blizzard: [90, -18], furnace: [74, -40], phoenix: [90, -35],
+/** The two bays in each boss's wings: where they are (x to both sides), seconds between
+ *  launches, and whether Darts come out instead of drones. */
+const BAYS: Record<C.FlyerKey, { x: number; y: number; every: number; darts?: boolean }> = {
+  rotor: { x: 57, y: 8, every: 7 },
+  manta: { x: 69, y: -10, every: 7, darts: true },
+  eclipse: { x: 94, y: -30, every: 7 },
+  blizzard: { x: 90, y: -18, every: 7 },
+  furnace: { x: 74, y: -40, every: 5.8 },
+  phoenix: { x: 90, y: -35, every: 7, darts: true },
 };
+const JEWEL = { x: 97, y: 24 };       // PHOENIX's red wing jewels, which its beam comes from
 
+/** The six flying bosses: the same entry, phase breaks and spinning fireballs, each with
+ *  its own attacks. */
 export class StageBoss extends Boss {
   declare readonly key: C.FlyerKey;
-  private get bayPeriod(): number { return this.key === 'furnace' ? 5.8 : 7; }
-  private get launchesDarts(): boolean { return this.key === 'manta' || this.key === 'phoenix'; }
+  private volley = 0;
+  private beams = 0;              // PHOENIX: how many times phase 3 has called for its beam or rockets
+  private still = 0;              // seconds left holding still, so a beam stays on its wing
+
+  constructor(key: C.FlyerKey, hp: number) {
+    super(key, hp);
+    this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
+  }
 
   private port(side: number): Vec {
-    const [x, y] = BAY_OFFSETS[this.key];
+    const { x, y } = BAYS[this.key];
     return this.pos.plus(x * side, y);
   }
 
   drawBays(g: Painter, ox: number, oy: number): void {
-    const left = this.timers.bay ?? 2;
-    const elapsed = this.bayPeriod - left;
+    const { every, darts } = BAYS[this.key];
+    const left = this.timers.bay;
+    const elapsed = every - left;
     const opening = left < 1;
     const open = clamp((opening ? 1 - left : 0.82 - elapsed) / 0.6, 0, 1);
     const shutter = Math.round(21 * (1 - open));
@@ -137,7 +152,7 @@ export class StageBoss extends Boss {
       const x = Math.round(center.x + ox), y = Math.round(center.y + oy);
       g.fillRect([24, 24, 34], x - 23, y - 28, 46, 56);
       g.fillRect([6, 9, 16], x - 21, y - 26, 42, 52);
-      if (opening) g.imageCentered(this.launchesDarts ? IMG.patrol.dart[0] : IMG.drone[0], x, y);
+      if (opening) g.imageCentered(darts ? IMG.patrol.dart[0] : IMG.drone[0], x, y);
       for (const dir of [-1, 1]) {
         const edge = dir < 0 ? x - 21 : x + 21 - shutter;
         if (shutter) {
@@ -150,13 +165,11 @@ export class StageBoss extends Boss {
     }
   }
 
-  private volley = 0;
-  constructor(key: C.FlyerKey, hp: number) {
-    super(key, hp);
-    this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
-  }
-
   protected move(dt: number): void {
+    if (this.still > 0) {
+      this.still -= dt;
+      return;
+    }
     super.move(dt);
     this.pos.y = C.BOSS.y + 12 * (1 - Math.cos(this.angle * 2));
     if (this.key === 'manta' || this.key === 'phoenix') {
@@ -166,10 +179,10 @@ export class StageBoss extends Boss {
 
   protected attack(_dt: number, game: GameScreen): void {
     const t = this.timers, p = this.phase;
-    t.bay ??= 2.4;
     if (t.bay <= 0) {
-      for (const side of [-1, 1]) game.launchEscort(this.port(side), side, this.launchesDarts);
-      t.bay = this.bayPeriod;
+      const { every, darts } = BAYS[this.key];
+      for (const side of [-1, 1]) game.launchEscort(this.port(side), side, darts === true);
+      t.bay = every;
     }
     if (t.main <= 0) {
       const n = this.volley++;
@@ -228,8 +241,14 @@ export class StageBoss extends Boss {
         for (const side of [-1,1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
         break;
       case 'blizzard': if (p > 1) game.fireRocket(this.muzzle); break;
-      case 'furnace': break; // Its faster bays handle the extra attack.
+      case 'furnace': game.fireOrbs(this.muzzle, 3 + p, 14, true); break;
       case 'phoenix':
+        // In phase 3 every other pair of rockets is a beam instead, from each wing in turn.
+        if (p === 3 && this.beams++ % 2 === 0) {
+          this.still = C.LEVIATHAN.beam_warn + C.LEVIATHAN.beam_fire + 0.1;
+          game.fireBeam(this.pos.plus(this.beams % 4 === 1 ? -JEWEL.x : JEWEL.x, JEWEL.y));
+          break;
+        }
         for (const x of [-44, 44]) game.fireRocket(this.pos.plus(x, 0), 0.45 * p);
         break;
     }
