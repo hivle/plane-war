@@ -138,7 +138,7 @@ export class StageBoss extends Boss {
     }
     this.angle += C.BOSS.sweep[this.phase - 1] * dt;
     this.pos.x = C.WIDTH / 2 + this.sweep * Math.sin(this.angle);
-    const dip = this.key === 'phoenix' ? 32 : this.key === 'manta' ? 24 : 12;
+    const dip = this.key === 'phoenix' ? 20 : this.key === 'manta' ? 24 : 12;
     this.pos.y = C.BOSS.y + dip * (1 - Math.cos(this.angle * 2));
   }
 
@@ -163,7 +163,7 @@ export class StageBoss extends Boss {
           for (const side of [-1, 1]) {
             game.firePattern(this.pos.plus(wing * side, 10), 'blade', 90 + side * (20 + n % 5 * 9), -side);
           }
-          t.main = n % 5 === 4 ? 1.5 : 0.25;
+          t.main = n % 5 === 4 ? 1.6 : 0.3;
           break;
         case 'eclipse':
           game.fireSpiral(this.muzzle, 90 + (n % 9) * (n % 18 < 9 ? 18 : -18), p + 2);
@@ -185,12 +185,14 @@ export class StageBoss extends Boss {
           t.main = n % 2 ? 2.1 : 0.48;
           break;
         case 'phoenix':
+          // Eight sweeps from the wings, then four fans of shards: closer together each phase.
           if (n % 12 < 8) {
             for (const side of [-1, 1]) game.fireSpiral(this.pos.plus(side * wing, 10), 90 + side * (n % 12 * 13 - 45), 2);
           } else {
-            for (const offset of [-18, 0, 18]) game.firePattern(this.muzzle, 'shard', 90 + offset + (n % 12 - 9) * 8);
+            const fan = p < 3 ? [-15, 15] : [-22, 0, 22];
+            for (const offset of fan) game.firePattern(this.muzzle, 'shard', 90 + offset + (n % 12 - 9) * 8);
           }
-          t.main = n % 12 === 11 ? 1.6 : 0.27;
+          t.main = n % 12 === 11 ? 1.6 : [0.36, 0.31, 0.27][p - 1];
           break;
       }
     }

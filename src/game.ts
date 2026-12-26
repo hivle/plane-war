@@ -769,7 +769,7 @@ export class GameScreen extends Screen {
     const weights = POWER_KINDS.map((kind) => {
       let w = POWERUPS[kind].weight;
       if (kind === 'power') w = this.powerWeight;
-      else if (kind === 'heal') w *= p.health < 50 ? 2 : p.health >= 90 ? 0.25 : 1;
+      else if (kind === 'heal') w *= p.health < 50 ? 2 : p.health < 70 ? 1 : p.health < 90 ? 0.5 : 0.25;
       else if (kind === 'energy') w *= p.energy < 40 ? 2.5 : p.energy >= 90 ? 0.2 : 1;
       else if (kind === 'shield' && p.shield > 4) w = 0;
       else if ((kind === 'rapid' && p.rapid > 0) || (kind === 'missile' && p.missiles > 0)) w *= 0.5;

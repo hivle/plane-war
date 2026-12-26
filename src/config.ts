@@ -140,7 +140,7 @@ export const WALL = { speed: 150, columns: 7, gap: 2, first_x: 33, step: 64 };
 export const DART_BURST = { count: 3, every: 0.28 };              // `darts` in a wave: Darts in quick succession
 export const DRONE = { hp: 3, speed: 160, score: 60, rings: 1, drop: 0.03, width: 32, sway: 60, sway_speed: 2.6 };
 export const GUNSHIP = {
-  hp: 60, speed: 90, score: 1500, rings: 6, drop: 0.6, width: 58, hover_y: 130,
+  hp: 60, speed: 90, score: 1500, rings: 6, drop: 0.45, width: 58, hover_y: 130,
   hover_time: 10.4,                   // it leaves just after a rocket, with its hatch shut again
   rocket_every: 2.2, spread_every: 2.6, fireball_every: 3.5,
   hatch_open: 0.15, hatch_shut: 0.1,  // seconds per picture of the hatch, before and after a rocket
@@ -249,7 +249,7 @@ export const PATROLS = {
   swift: { small: true, hp: 8, score: 200, speed: 210, first: 0.45 },
 };
 export type PatrolKey = keyof typeof PATROLS;
-export const PATROL_DROP = { small: 0.04, big: 0.3 };
+export const PATROL_DROP = { small: 0.04, big: 0.2 };
 export const GLOW = { small: 0.2, big: 0.3 };     // a patrol glows where it is about to fire from for this long
 export const CARRIER_BAY = { small: 24, big: 34 };     // px from a Carrier's middle to where its drones come out from under it
 export const POD_OFFSET = 44;         // px from the Dreadnought's middle to each propeller pod, which fires its rockets
@@ -293,8 +293,8 @@ export type WaveUnit = PatrolKey | 'fighter' | 'vee' | 'wall' | 'drones' | 'dart
 export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][] = [
   [ // Desert Canyon: move and shoot, then the first Gunship
     { len: 9, units: { fighter: 10 } },
-    { len: 11, units: { fighter: 11, swift: 1 } },
-    { len: 13, units: { fighter: 8, swift: 2, drones: 2, ace: 1 } },
+    { len: 11, units: { fighter: 12 } },
+    { len: 13, units: { fighter: 10, drones: 2, ace: 1 } },
     { len: 14, units: { fighter: 8, vee: 1, swift: 2, dreadnought: 1, gunship: 1, ace: 1 } },
   ],
   [ // Coastline: clear the swarms
@@ -310,14 +310,14 @@ export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][
     { len: 17, units: { fighter: 12, vee: 3, kite: 10, gunship: 3, ace: 1, flagWarlord: 1 } },
   ],
   [ // Frost Pass: find the gap in the wall
-    { len: 15, units: { wall: 5, dart: 8, fighter: 10, kite: 3, dreadnought: 2 } },
-    { len: 16, units: { wall: 5, vee: 5, dart: 4, kite: 7, carrier: 2, ace: 1 } },
+    { len: 15, units: { wall: 5, dart: 8, fighter: 10, kite: 4, dreadnought: 3, gunship: 1 } },
+    { len: 16, units: { wall: 5, vee: 5, dart: 6, kite: 7, carrier: 2, dreadnought: 1, gunship: 1, ace: 1 } },
     { len: 17, units: { wall: 6, dart: 10, fighter: 8, gunship: 3, dreadnought: 3, drones: 3 } },
     { len: 18, units: { wall: 5, vee: 5, kite: 8, gunship: 2, dreadnought: 2, ace: 1, flagCarrier: 1 } },
   ],
   [ // Ash Ridge: bursts of Darts, so react fast
-    { len: 15, units: { darts: 8, fighter: 14, vee: 1, dreadnought: 2, warlord: 1 } },
-    { len: 16, units: { darts: 9, vee: 6, swift: 4, warlord: 3, ace: 1 } },
+    { len: 15, units: { darts: 8, fighter: 14, vee: 1, dreadnought: 3, warlord: 1, gunship: 1 } },
+    { len: 16, units: { darts: 9, vee: 6, swift: 4, warlord: 3, gunship: 2, ace: 1 } },
     { len: 17, units: { darts: 9, fighter: 12, swift: 6, dreadnought: 3, gunship: 3, drones: 3 } },
     { len: 18, units: { darts: 10, vee: 6, swift: 4, dreadnought: 2, gunship: 3, ace: 1, flagWarlord: 1 } },
   ],
