@@ -150,7 +150,7 @@ the game in a new tab, the run carries on there, paused.
 
 [ASSETS.md](resources/ASSETS.md) says what every file is for and how to replace one.
 [CREDITS.md](resources/CREDITS.md) lists the free (CC0) art, music and sound, and the
-art whose source was not recorded. The stage 1 theme (`resources/sound/stage1.ogg`,
+AI-generated art. The stage 1 theme (`resources/sound/stage1.ogg`,
 with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen
 straight into Desert Canyon.
 

@@ -247,7 +247,7 @@ class Credits extends MenuScreen {
       p.text(entry, C.TEXT_TINY, C.WHITE, CX, y);
       y += 18;
     }
-    p.text('SOME ART HAS NO RECORDED SOURCE', C.TEXT_TINY, C.GREY, CX, y + 8);
+    p.text('SOME BOSSES AND MAPS WERE MADE WITH CODEX', C.TEXT_TINY, C.GREY, CX, y + 8);
     p.text('FULL LIST IN RESOURCES - CREDITS.MD', C.TEXT_TINY, C.DARK_GREY, CX, y + 26);
     this.menu.draw(p, this.app.now);
   }

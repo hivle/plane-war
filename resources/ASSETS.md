@@ -10,7 +10,7 @@ be PNG with a transparent background, seen from above, with ships' noses
 pointing **down** for enemies.
 
 Third-party files are listed in [`CREDITS.md`](CREDITS.md), which the in-game
-Credits screen reads. Some are CC0; for others the source was not recorded.
+Credits screen reads. Some are CC0; others were AI-generated for this game.
 
 **The original assets are always kept and used:** `plane.png`, `HENRY.png`,
 `enemy.png`, `explosion.png`, `sprites/bullet.png`, `background.jpg`,

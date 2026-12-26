@@ -1,8 +1,8 @@
 # Credits
 
 Third-party art, music and sound effects in `resources/`. There are three groups:
-CC0 assets, listed in the first table; art whose source was not recorded, listed
-in the second one; and files that are not in either (`plane.png`, `HENRY.png`, `enemy.png`,
+CC0 assets, listed in the first table; AI-generated art, listed in the
+second one; and files that are not in either (`plane.png`, `HENRY.png`, `enemy.png`,
 `explosion.png`, `background.jpg`, `menupicture.jpg`, `Fonts/ka1.ttf`,
 `sprites/bullet.png` and the stage 1 theme, `sound/stage1.ogg` with its `.mp3`
 copy), which were already in the project and are not covered by this file.
@@ -55,12 +55,10 @@ Each sound's `.mp3` copy comes from the same source as its `.ogg`.
 
 CC0: <https://creativecommons.org/publicdomain/zero/1.0/>
 
-## Source not recorded
+## AI-generated art
 
-These files were added to the project without a note of where they came from, who
-made them or under what licence. No licence is claimed for them here. If you know
-where one comes from, move it to the table above; otherwise replace it before
-relying on it anywhere that needs clear rights.
+These files were generated for this game with Codex, OpenAI's coding agent. They
+don't come from an asset pack, so they are not part of the CC0 list above.
 
 | File | What it is |
 | --- | --- |
