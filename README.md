@@ -46,7 +46,8 @@ focus. There are no touch controls yet, so it needs a keyboard to fly.
 
 ## How the game plays
 
-The browser campaign has four waves and a boss per stage. Beat Leviathan
+The browser campaign has four waves and a boss per stage, and a second boss halfway
+through stage 4. Beat Leviathan
 to loop back to the desert at higher difficulty. Settings, high scores and stage
 unlocks stay in the browser. A run in progress from an older version cannot
 carry on in this one.
@@ -56,13 +57,29 @@ carry on in this one.
 | Desert Canyon | Rotor | Alternating fans and rocket pairs |
 | Coastline | Manta | Crossing streams from the wings |
 | Night Front | Eclipse | Reversing spirals |
+| Frost Pass, wave 3 | Rampart (mid-boss) | Walls of shards with a way through, and waves of fireballs |
 | Frost Pass | Blizzard | Shifting gaps in a wall of shots |
 | Ash Ridge | Furnace | Ring bursts and drone escorts |
 | Lost Valley | Phoenix | Wing sweeps, homing rockets and, near the end, a beam |
 | Stratosphere | Leviathan | Four gun decks, then the reactor core |
 
+Rampart is a flying fortress as wide as the screen. It holds at the top for about a
+minute, and it is the only boss that comes in the middle of a stage: beating it leads
+to the next wave and unlocks nothing.
+
+- Two turrets fire fans of orbs and two launchers throw waves of slow, spinning
+  fireballs. Break all four to open the shutters over the core.
+- Now and then the ports along its front edge light up, and a second later a wall of
+  shards drops from every lit one. The two dark ports mark the way through.
+- The open core sweeps two arms of fireballs across each other. It hides twice more,
+  each time with one wall.
+- It flies at your height. Touching it hurts, and it shoves you back out.
+
+It drops a power-up when its last gun is gone, with a Repair if you are hurt, and both
+again at the end. The marks on its health bar show where the core opens and hides.
+
 Leviathan is the long fight at the end: two and a half to four minutes,
-against up to about half a minute for the others. The ship is wider than the
+against up to about half a minute for the flying ones. The ship is wider than the
 screen and nearly four screens long. You fly over it, so touching the hull does
 no harm. It slides down the screen and stops at five sections:
 
@@ -151,6 +168,7 @@ src/
   enemies.ts      # The ordinary enemies
   bosses.ts       # The six flying bosses
   warship.ts      # What the bosses built of parts share: guns, shutters, one health bar
+  rampart.ts      # The mid-boss as wide as the screen: the fortress, its guns, walls and core
   leviathan.ts    # The full-screen boss: the ship, its guns, beams and core
   pickups.ts      # Score rings, coins and power-ups
   effects.ts      # Explosions, sparks and smoke
@@ -171,7 +189,7 @@ resources/        # Images, font, music and sound effects (see resources/ASSETS.
 
 To rebalance the game, start with `src/config.ts`: it holds the health, speeds,
 waves, drop chances and difficulty. The bosses' attack patterns are in
-`src/bosses.ts` and `src/leviathan.ts`, and how likely each pick-up is in
+`src/bosses.ts`, `src/rampart.ts` and `src/leviathan.ts`, and how likely each pick-up is in
 `src/pickups.ts`.
 
 ## History

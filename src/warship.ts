@@ -82,8 +82,10 @@ export abstract class ShipGun extends Enemy {
     this.pos = ship.mount(this.index);
     if (this.turns) this.track(dt, game.player.pos);
     if (!this.invulnerable) this.smoulder(dt, game, 0.45);
-    this.busy = Math.max(0, this.busy - dt);
-    if (!ship.resting) this.act(dt * ship.tempo, game);
+    if (!ship.resting) {
+      this.busy = Math.max(0, this.busy - dt);
+      this.act(dt * ship.tempo, game);
+    }
     this.pose();
   }
 

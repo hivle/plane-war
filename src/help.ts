@@ -119,15 +119,20 @@ export class HowToPlay extends MenuScreen {
   }
 
   private bosses(p: Painter, box: Rect): void {
-    let y = box.top + 42;
-    C.STAGES.forEach((stage, i) => {
-      const boss = C.BOSSES[stage.boss];
-      p.imageCentered(this.icon(boss.name, stage.boss === 'leviathan' ? IMG.leviathan.icon : IMG.boss[stage.boss][0], 65, 50), box.left + 46, y);
-      p.text(boss.name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 92, y - 17, 'midleft');
-      p.text(`STAGE ${i + 1} - ${stage.name}`, C.TEXT_TINY, C.GREY, box.left + 92, y + 2, 'midleft');
-      p.text(boss.about, C.TEXT_TINY, C.WHITE, box.left + 92, y + 17, 'midleft');
-      y += 56;
+    const rows = C.STAGES.flatMap(({ name, boss, midboss }, i) => {
+      const last = { key: boss, where: `STAGE ${i + 1} - ${name}` };
+      return midboss ? [{ key: midboss, where: `STAGE ${i + 1} HALFWAY - ${name}` }, last] : [last];
     });
+    let y = box.top + 32;
+    for (const { key, where } of rows) {
+      const boss = C.BOSSES[key];
+      const picture = key === 'leviathan' || key === 'rampart' ? IMG[key].icon : IMG.boss[key][0];
+      p.imageCentered(this.icon(boss.name, picture, 65, 46), box.left + 46, y);
+      p.text(boss.name, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 92, y - 16, 'midleft');
+      p.text(where, C.TEXT_TINY, C.GREY, box.left + 92, y + 1, 'midleft');
+      p.text(boss.about, C.TEXT_TINY, C.WHITE, box.left + 92, y + 15, 'midleft');
+      y += 50;
+    }
   }
 
   /** Scaled picture for a help page, made once. */

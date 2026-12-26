@@ -2,7 +2,7 @@
 import { type App, Screen } from './app';
 import * as assets from './assets';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
-import { type Boss, StageBoss } from './bosses';
+import { Boss, StageBoss } from './bosses';
 import * as C from './config';
 import { Effect, Particles } from './effects';
 import { Ace, Drone, type Enemy, Fighter, Flagship, Gunship, Patrol } from './enemies';
@@ -13,12 +13,13 @@ import { Beam, Leviathan, SinkingHull, overHull } from './leviathan';
 import type { Painter } from './painter';
 import { POWERUPS, PowerUp, Ring } from './pickups';
 import { type HitResult, Player, touchingCore } from './player';
+import { Rampart, RampartWreck } from './rampart';
 import { GameOver, PauseMenu } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, type Swirl } from './shots';
 import * as site from './site';
 import type { GameEvent } from './ui';
 import { type Hulk, ShipGun, Warship } from './warship';
-import { type Plan, type SpawnKind, buildWave } from './waves';
+import { type Plan, type SpawnKind, bossOf, buildWave } from './waves';
 
 const SCREEN = new Rect(0, 0, C.WIDTH, C.HEIGHT);
 const CX = C.WIDTH / 2, CY = C.HEIGHT / 2;
@@ -97,7 +98,7 @@ export class GameScreen extends Screen {
   // ---------------------------------------------------------- screen hooks ---
   enter(): void {
     // A run carried over during the boss warning has no boss yet, only its place in the plan.
-    const bossTime = this.boss || this.plan.some(([, kind]) => kind === 'boss');
+    const bossTime = this.boss || this.plan.some(([, kind]) => kind === 'boss' || kind === 'midboss');
     this.app.playMusic(bossTime ? 'boss' : C.STAGES[this.stage].music);
   }
 
@@ -151,6 +152,7 @@ export class GameScreen extends Screen {
     return round(base * this.multiplier * this.mods.score);
   }
 
+  /** The wave that ends the stage. (A mid-boss comes in an ordinary one.) */
   private get bossWave(): boolean {
     return this.wave % C.BOSS_EVERY === 0;
   }
@@ -160,7 +162,7 @@ export class GameScreen extends Screen {
     this.wave += 1;
     this.waveTime = 0;
     this.plan = buildWave(this.wave);
-    const stage = C.STAGES[this.stage];
+    const stage = C.STAGES[this.stage], boss = bossOf(this.wave);
     if (this.bgIndex !== this.stage) {                    // entering a new stage: its map
       this.bgIndex = this.stage;
       this.bgY %= IMG.backgrounds[this.bgIndex].h;
@@ -172,12 +174,13 @@ export class GameScreen extends Screen {
       assets.preloadMusic('boss');
       assets.play('wave');
       if (this.timeAlive > 0) site.progress(this, `Reached stage ${this.stage + 1}, ${stage.name}${loop.toLowerCase()}`);
-    } else if (this.bossWave) {
-      this.banner = { title: 'WARNING', sub: C.BOSSES[stage.boss].name + ' APPROACHING', color: C.RED, left: 3.0 };
+    } else if (boss) {
+      const { name, about } = C.BOSSES[boss];
+      this.banner = { title: 'WARNING', sub: `${name} APPROACHING`, color: C.RED, left: 3.0 };
       assets.play('boss_warning');
       this.app.playMusic('boss');
-      assets.preloadMusic(C.STAGES[(this.stage + 1) % C.STAGES.length].music);
-      if (this.timeAlive > 0) site.progress(this, `The boss ${C.BOSSES[stage.boss].name} is coming (${C.BOSSES[stage.boss].about.toLowerCase()})`);
+      if (this.bossWave) assets.preloadMusic(C.STAGES[(this.stage + 1) % C.STAGES.length].music);
+      if (this.timeAlive > 0) site.progress(this, `The ${this.bossWave ? '' : 'mid-'}boss ${name} is coming (${about.toLowerCase()})`);
     } else {
       this.banner = { title: `WAVE ${this.wave}`, sub: 'GET READY', color: C.WHITE, left: 2.0 };
       assets.play('wave');
@@ -238,19 +241,21 @@ export class GameScreen extends Screen {
           C.STAGES[this.stage].boss === 'leviathan'));
         break;
       }
-      case 'boss':
-        this.spawnBoss(C.STAGES[this.stage].boss, hp);
+      case 'boss': case 'midboss': {
+        const boss = bossOf(this.wave);
+        if (boss) this.spawnBoss(boss, hp);
         break;
+      }
       default:
         kind satisfies never;       // a kind without a case above doesn't compile
     }
   }
 
   private spawnBoss(key: C.BossKey, hp: number): void {
-    if (key === 'leviathan') {
-      const ship = this.boss = new Leviathan(hp);
+    if (key === 'leviathan' || key === 'rampart') {
+      const ship = this.boss = key === 'rampart' ? new Rampart(hp) : new Leviathan(hp);
       this.enemies.push(ship, ...ship.guns());
-      this.sectionBanner(ship);
+      if (ship instanceof Leviathan) this.sectionBanner(ship);
     } else {
       this.boss = new StageBoss(key, round(C.BOSSES[key].hp * hp));
       this.enemies.push(this.boss);
@@ -286,9 +291,10 @@ export class GameScreen extends Screen {
       const bonus = round(250 * this.wave * this.mods.score);
       this.score += bonus;
       const left = this.hulks.length ? this.hulks[0].lasts : C.WAVE_BREAK + (this.bossWave ? 1.5 : 0);
+      const boss = bossOf(this.wave);
       this.banner = {
-        title: this.bossWave ? 'BOSS DOWN' : 'WAVE CLEAR', sub: `BONUS ${bonus}`,
-        color: this.bossWave ? C.HIGHLIGHT : C.GREEN, left,
+        title: this.bossWave ? 'BOSS DOWN' : boss ? `${C.BOSSES[boss].name} DOWN` : 'WAVE CLEAR', sub: `BONUS ${bonus}`,
+        color: boss ? C.HIGHLIGHT : C.GREEN, left,
       };
       this.breakTimer = left;
     }
@@ -347,11 +353,11 @@ export class GameScreen extends Screen {
     return way.times(speed);
   }
 
-  /** Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees. */
-  fireOrbs(pos: Vec, count = 1, spread = 0, aimed = false): void {
+  /** Enemy orbs: straight down, `aimed` at the player or at an angle (degrees), fanned by `spread`. */
+  fireOrbs(pos: Vec, count = 1, spread = 0, aimed: boolean | number = false): void {
     if (this.deadTimer !== null) return;
-    let angle = 90;                           // straight down (screen y points down)
-    if (aimed) {
+    let angle = typeof aimed === 'number' ? aimed : 90;      // 90 is straight down: screen y points down
+    if (aimed === true) {
       const toPlayer = this.player.pos.minus(pos);
       if (toPlayer.lengthSq() > 0) angle = toPlayer.angle();
     }
@@ -365,6 +371,14 @@ export class GameScreen extends Screen {
     if (this.deadTimer !== null) return;
     this.shots.push(new PatternShot(pos, this.shotVelocity(kind, angle), kind, bend));
     this.enemySound('enemy_shoot');
+  }
+
+  /** A wall of shards right across the screen, except in the lanes that are `open`. */
+  fireWall(y: number, open: (lane: number) => boolean): void {
+    const { count, first_x, step } = C.LANES;
+    for (let lane = 0; lane < count; lane++) {
+      if (!open(lane)) this.firePattern(new Vec(first_x + lane * step, y), 'shard', 90);
+    }
   }
 
   fireRing(pos: Vec, count: number): void {
@@ -409,11 +423,13 @@ export class GameScreen extends Screen {
     this.enemySound('enemy_shoot');
   }
 
-  /** Fireballs lobbed at the player, fanned by `spread` degrees. Each rolls the way it flies. */
-  lobFireballs(pos: Vec, count = 1, spread = 0): void {
+  /** Fireballs lobbed at the player or along `aim` (degrees), fanned by `spread`. Each rolls the way it flies. */
+  lobFireballs(pos: Vec, count = 1, spread = 0, aim?: number): void {
     if (this.deadTimer !== null) return;
-    const toPlayer = this.player.pos.minus(pos);
-    const aim = toPlayer.lengthSq() > 0 ? toPlayer.angle() : 90;
+    if (aim === undefined) {
+      const toPlayer = this.player.pos.minus(pos);
+      aim = toPlayer.lengthSq() > 0 ? toPlayer.angle() : 90;
+    }
     for (let i = 0; i < count; i++) {
       const angle = aim + (i - (count - 1) / 2) * spread;
       this.fireball(pos, angle, Math.cos(angle * Math.PI / 180) < 0 ? -1 : 1);
@@ -525,8 +541,10 @@ export class GameScreen extends Screen {
 
     if (this.deadTimer !== null) return;
     const p = this.player;
+    // What is still crossing the fortress's own deck can't hurt: only the hull does.
+    const deck = this.boss instanceof Rampart ? this.boss.middle + C.RAMPART.front : -Infinity;
     for (const shot of this.shots) {
-      if (shot.alive && !shot.harmless && touchingCore(p, shot) && this.hitPlayer(shot.damage)) {
+      if (shot.alive && !shot.harmless && shot.pos.y > deck && touchingCore(p, shot) && this.hitPlayer(shot.damage)) {
         const at = shot instanceof Beam ? p.pos : shot.pos;
         if (shot instanceof Beam) shot.spent = true;
         else shot.kill();
@@ -534,7 +552,7 @@ export class GameScreen extends Screen {
       }
     }
     for (const enemy of [...this.enemies]) {
-      if (!enemy.alive || enemy.ground || !touching(p, enemy)) continue;
+      if (!enemy.alive || !enemy.rams(p)) continue;
       const result = this.hitPlayer(C.CONTACT_DAMAGE);
       if (result === null) continue;
       if (enemy.small) this.destroy(enemy);                 // small planes don't survive a collision
@@ -633,7 +651,7 @@ export class GameScreen extends Screen {
     assets.play('explode_big');
   }
 
-  /** The boss goes up in a chain of blasts, and the next stage is unlocked. */
+  /** The boss goes up in a chain of blasts. If it was the stage's own, the next one is unlocked. */
   private bossDown(pos: Vec): void {
     for (let i = 0; i < 9; i++) {
       this.effects.push(new Effect(IMG.explosion, pos.x + rand(-50, 50), pos.y + rand(-90, 90), 0.04, i * 0.15));
@@ -644,9 +662,11 @@ export class GameScreen extends Screen {
     this.hitstop = C.HITSTOP.boss;
     this.cancelShots(true);
     if (this.boss instanceof Leviathan) this.hulks.push(new SinkingHull(this.boss.bow, this.boss.wrecks));
+    if (this.boss instanceof Rampart) this.hulks.push(new RampartWreck(this.boss.middle));
     this.boss = null;
     assets.play('explode_big');
     this.app.playMusic(C.STAGES[this.stage].music);
+    if (!this.bossWave) return;
     // Beating a stage's boss unlocks the next stage on the stage-select screen.
     const settings = this.app.settings;
     settings.unlocked_stage = Math.max(settings.unlocked_stage, Math.min(C.STAGES.length, this.stage + 2));
@@ -660,8 +680,8 @@ export class GameScreen extends Screen {
     this.popup(String(points), this.multiplier < 2 ? C.WHITE : C.HIGHLIGHT, pos.x, pos.y);
     this.spawnRings(pos, Math.min(5, Math.ceil(enemy.rings / 2)));
 
-    if (enemy.size === 'boss') {
-      site.progress(this, `Destroyed the boss ${C.BOSSES[C.STAGES[this.stage].boss].name}`);
+    if (enemy instanceof Boss) {
+      site.progress(this, `Destroyed the ${this.bossWave ? '' : 'mid-'}boss ${enemy.name}`);
       this.drop('heal', pos.plus(-40, 0));
       this.drop(this.choosePowerup(), pos.plus(40, 0));
     } else if (this.kills === C.TUTORIAL_KILL) {
@@ -712,6 +732,22 @@ export class GameScreen extends Screen {
     if (C.LEVIATHAN.repair_after.includes(cleared)) this.drop('heal', new Vec(CX - 60, C.LEVIATHAN.stop_y + 40));
     this.sectionBanner(ship);
     site.progress(this, `Cleared section ${cleared} of the ${ship.name}, next is ${ship.sectionName.toLowerCase()}`);
+  }
+
+  /** The last gun of the fortress is down and its core opens: the middle of the fight. */
+  coreBared(ship: Rampart): void {
+    const y = ship.middle + C.RAMPART.front + 20;
+    this.bossPause(CX, ship.pos.y, y);
+    if (this.player.health < C.PLAYER_HEALTH) this.drop('heal', new Vec(CX - 60, y));
+    this.banner = { title: 'CORE OPEN', sub: `THE GUNS OF ${ship.name} ARE GONE`, color: C.ORANGE, left: 1.6 };
+    site.progress(this, `Destroyed every gun of ${ship.name}, now its core is open`);
+  }
+
+  /** The fortress hides its core for a moment: what is in the air goes out. */
+  coreShut(): void {
+    this.cancelShots(true);
+    this.addShake(6);
+    assets.play('phase');
   }
 
   /** The boss changed phase. */
@@ -1047,7 +1083,8 @@ export class GameScreen extends Screen {
   private drawEnemy(g: Painter, e: Enemy, ox: number, oy: number): void {
     if (e.ground) return;
     // The big ones only brighten when hit: under steady fire they would turn into a white cut-out.
-    const soft = e.size === 'boss' || e instanceof Flagship;
+    const soft = e.size === 'boss' || e instanceof Flagship || e instanceof ShipGun;
+    if (e instanceof Rampart) e.drawHull(g, ox, oy);
     g.image(e.flash > 0 ? flashOf(e.image, soft) : e.image, e.rect.x + ox, e.rect.y + oy);
     if (e instanceof StageBoss) e.drawBays(g, ox, oy);
     if (!e.charge) return;

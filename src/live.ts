@@ -16,13 +16,14 @@
 import type { App } from './app';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
 import { Boss, StageBoss } from './bosses';
-import { BOSSES, type Difficulty, type FlyerKey, LEVIATHAN, PATROLS, type PatrolKey, WEAPON_PATTERNS } from './config';
+import { BAYS, type Difficulty, type FlyerKey, LEVIATHAN, PATROLS, type PatrolKey, WEAPON_PATTERNS } from './config';
 import { Ace, Drone, type Enemy, Fighter, Flagship, Gunship, Patrol } from './enemies';
 import { Anim, type Entity } from './entity';
 import { GameScreen } from './game';
 import { Vec, headingImage } from './gfx';
 import { Beam, GUN_COUNT, Leviathan, LeviathanPart, SinkingHull } from './leviathan';
 import { PowerUp, Ring } from './pickups';
+import { RAMPART_GUNS, Rampart, RampartGun, RampartWreck } from './rampart';
 import { GameOver } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket } from './shots';
 import { MILESTONE } from './site';
@@ -68,7 +69,7 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
     return new Flagship(d.kind, 1, d.darts === true);
   }],
   ['StageBoss', StageBoss, (d) => {
-    if (!Object.prototype.hasOwnProperty.call(BOSSES, String(d.key)) || d.key === 'leviathan') throw new Error('bad boss');
+    if (!Object.prototype.hasOwnProperty.call(BAYS, String(d.key))) throw new Error('bad boss');
     return new StageBoss(d.key as FlyerKey, 1);
   }],
   ['Leviathan', Leviathan, (d) => {
@@ -80,6 +81,12 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
     return new LeviathanPart(d.index, 1);
   }],
   ['SinkingHull', SinkingHull, () => new SinkingHull(0, 0)],
+  ['Rampart', Rampart, () => new Rampart(1)],
+  ['RampartGun', RampartGun, (d) => {
+    if (!isIndex(d.index, RAMPART_GUNS)) throw new Error('bad gun');
+    return new RampartGun(d.index, 1);
+  }],
+  ['RampartWreck', RampartWreck, () => new RampartWreck()],
   // a bolt's picture is turned to its flight angle (0 = straight up)
   ['Bullet', Bullet, (d) => {
     const v = vec(d.vel);

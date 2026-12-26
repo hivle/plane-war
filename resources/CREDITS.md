@@ -25,6 +25,9 @@ Each sound's `.mp3` copy comes from the same source as its `.ogg`.
 | `sprites/shield.png` | <https://kenney.nl/assets/space-shooter-redux> | Kenney | CC0 | Effects/shield3 joined with a rotated copy into a closed bubble, tinted cyan, 72x76 |
 | `sprites/boss2.png` | <https://opengameart.org/content/top-down-planes-sprites-pack> | Unlucky Studio (Sujit Yadav) | CC0 | B-17 Type-2, rotated nose-down, 130 px wide |
 | `sprites/boss3.png` | <https://opengameart.org/content/boss-aircraft> | chabull | CC0 | double_trouble_3.png, grey backdrop keyed out, rotated nose-down, 130 px wide |
+| `sprites/rampart.png` | (made for this game) | Plane War contributors | CC0 | the Rampart's hull, drawn in code, 490x170 |
+| `sprites/rampart_parts.png` | (made for this game) | Plane War contributors | CC0 | its guns, wreck and core, drawn in code, eight 64x64 cells |
+| `sprites/rampart_port.png` | (made for this game) | Plane War contributors | CC0 | its lit port, drawn in code, 24x18 |
 | `sprites/leviathan.png` | (made for this game) | Plane War contributors | CC0 | the Leviathan's hull, drawn in code, 490x2600 |
 | `sprites/leviathan_parts.png` | (made for this game) | Plane War contributors | CC0 | its guns, doors and wreck, drawn in code, nine 64x64 cells |
 | `sprites/leviathan_core.png` | (made for this game) | Plane War contributors | CC0 | its reactor core, drawn in code, four 96x96 cells |

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test, { after, beforeEach } from 'node:test';
-import { close, fakeApp, fakePainter, fly, jumpTo, load, seed } from './harness.mjs';
+import { close, fakeApp, fakePainter, fly, jumpTo, listenTo, load, seed } from './harness.mjs';
 
 const C = await load('config');
 const { IMG, MUSIC_FILES, POWER_KINDS } = await load('assets');
@@ -11,9 +11,10 @@ const live = await load('live');
 const save = await load('save');
 const { GameScreen } = await load('game');
 const { Beam } = await load('leviathan');
+const { Rampart, RampartGun } = await load('rampart');
 const { Vec } = await load('gfx');
 const { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, fireballTurns } = await load('shots');
-const { buildWave } = await load('waves');
+const { bossOf, buildWave } = await load('waves');
 
 beforeEach(() => {
   seed(1);
@@ -47,6 +48,7 @@ const resource = (path) => new URL(`../resources/${path}`, import.meta.url);
 test('every stage has a real boss, a map and music', () => {
   for (const stage of C.STAGES) {
     assert.ok(stage.boss in C.BOSSES, stage.boss);
+    assert.ok(!stage.midboss || stage.midboss in C.BOSSES, stage.midboss);
     assert.ok(existsSync(resource(stage.background)), stage.background);
     for (const type of ['ogg', 'mp3']) {
       assert.ok(existsSync(resource(`sound/${MUSIC_FILES[stage.music]}.${type}`)), `${stage.music} as .${type}`);
@@ -85,6 +87,14 @@ test("Leviathan's health is the sum of its parts on every difficulty", () => {
   }
 });
 
+test("Rampart's health is the sum of its parts, and it is much weaker than Leviathan", () => {
+  for (const { hp } of Object.values(C.DIFFICULTIES)) {
+    const parts = C.RAMPART.mounts.map(([kind]) => Math.round(C.RAMPART.guns[kind].hp * hp));
+    assert.equal(C.rampartHp(hp), parts.reduce((a, b) => a + b, Math.round(C.RAMPART.core_hp * hp)));
+    assert.ok(C.rampartHp(hp) < C.leviathanHp(hp) / 2);
+  }
+});
+
 test('no text on screen has a comma, which the game font leaves blank', () => {
   const texts = [
     ...C.STAGES.map(({ name }) => name), ...Object.values(C.BOSSES).flatMap(({ name, about }) => [name, about]),
@@ -101,6 +111,23 @@ test('waves 1 to 70 are in order, and a boss comes on every fifth only', () => {
     assert.ok(plan.length > 0 && isSorted(plan.map(([when]) => when)), `wave ${n}`);
     assert.equal(plan.some(([, kind]) => kind === 'boss'), n % C.BOSS_EVERY === 0, `wave ${n}`);
   }
+});
+
+test('a mid-boss comes alone, in the wave the table says, on every loop', () => {
+  const found = [];
+  for (let n = 1; n <= 70; n++) {
+    const plan = buildWave(n), stage = C.STAGES[Math.floor((n - 1) / C.BOSS_EVERY) % C.STAGES.length];
+    if (n % C.BOSS_EVERY === 0) assert.equal(bossOf(n), stage.boss);
+    else if (bossOf(n)) {
+      assert.equal(bossOf(n), stage.midboss);
+      assert.deepEqual(plan, [[C.BOSS_ENTRY, 'midboss']]);
+      found.push(n);
+    } else assert.ok(!plan.some(([, kind]) => kind === 'midboss'));
+  }
+  assert.deepEqual(found, [18, 53]);
+  C.STAGES.forEach(({ name, midboss }, i) => {        // named in one table and placed in the other
+    assert.equal(C.WAVES[i].filter(({ units }) => units.midboss).length, midboss ? 1 : 0, name);
+  });
 });
 
 test('the wave table is complete and shows each patrol only where it can be seen', () => {
@@ -179,10 +206,10 @@ test('every wall has a gap the plane fits through', () => {
 
 test('every kind of enemy in the waves can be spawned', () => {
   const game = newGame();
-  const kinds = new Set();
-  for (let n = 1; n <= 70; n++) for (const [, kind] of buildWave(n)) kinds.add(kind);
-  for (const kind of kinds) {
-    game.enemies = [];
+  const kinds = new Map();
+  for (let n = 1; n <= 70; n++) for (const [, kind] of buildWave(n)) kinds.set(kind, n);
+  for (const [kind, wave] of kinds) {
+    Object.assign(game, { wave, enemies: [], boss: null });
     game.spawn(kind);
     assert.ok(game.enemies.length > 0, kind);
     for (const enemy of game.enemies) assert.ok(enemy.hp > 0 && enemy.score > 0, kind);
@@ -234,7 +261,7 @@ function shotsOf(game, spawn, seconds) {
 test('no enemy flies as fast as its own shots, on any difficulty', () => {
   const { WAVES, STAGES, DIFFICULTIES } = C;
   const kinds = new Set(WAVES.flat().flatMap(({ units }) => Object.keys(units)));
-  for (const quiet of ['darts', 'drones', 'wall', 'carrier', 'flagCarrier', 'kite']) kinds.delete(quiet);     // no aimed fire, or the same as dart
+  for (const quiet of ['darts', 'drones', 'wall', 'carrier', 'flagCarrier', 'kite', 'midboss']) kinds.delete(quiet);     // no aimed fire, the same as dart, or below
   for (const difficulty of Object.keys(DIFFICULTIES)) {
     const { flightSpeed, shotSpeed } = newGame(0, difficulty);
     const check = (name, spawn, seconds = 9) => {
@@ -251,11 +278,11 @@ test('no enemy flies as fast as its own shots, on any difficulty', () => {
       for (let n = 0; n < 12; n++) fired += check(kind, (game) => game.spawn(kind));
       assert.ok(fired > 0, `${kind} never fires`);
     }
-    for (const { boss } of STAGES) {
+    for (const boss of STAGES.flatMap(({ boss, midboss }) => (midboss ? [midboss, boss] : [boss]))) {
       for (const health of [1, 0.5, 0.2]) {
         assert.ok(check(boss, (game) => {
           game.spawnBoss(boss, 1);
-          if (boss !== 'leviathan') game.boss.hp *= health;
+          if (boss in C.BAYS) game.boss.hp *= health;
         }, 16) > 0, `${boss} never fires`);
       }
     }
@@ -508,6 +535,62 @@ function atSection(index) {
   return game;
 }
 
+/** A game with Rampart in place, on its first or a later loop. */
+function atRampart(difficulty = 'normal', loop = 0) {
+  const game = newGame(3, difficulty);
+  jumpTo(game, 18 + loop * C.STAGES.length * C.BOSS_EVERY);
+  assert.ok(play(game, 20, () => game.boss && !game.boss.entering), 'it did not arrive');
+  assert.equal(game.enemies.length, 1 + C.RAMPART.mounts.length);
+  return game;
+}
+
+/** Destroy all but `keep` of its guns. */
+function breakGuns(game, keep = 0) {
+  const guns = game.enemies.filter((enemy) => enemy instanceof RampartGun);
+  for (const gun of guns.slice(keep)) game.hurtEnemy(gun, 1e6);
+}
+
+test('Rampart carries over in every state', () => {
+  const states = {
+    'flying in': (game) => {
+      jumpTo(game, 18);
+      return play(game, 20, () => game.boss?.middle > 0);
+    },
+    'on its way': (game) => {
+      jumpTo(game, 18);
+      return play(game, 1, () => game.wave === 18);
+    },
+    'with a launcher open': (game) => play(game, 20, () => game.enemies.some((gun) => gun.image === IMG.rampart.gun.launcher_open)),
+    'with the ports lit': (game) => play(game, 20, () => game.boss.wall > 0),
+    'behind a wall of shards': (game) => play(game, 20, () => game.boss.wall <= 0 && game.shots.some((shot) => shot.kind === 'shard')),
+    'with one gun left': (game) => { breakGuns(game, 1); return play(game, 3) || true; },
+    'as the core opens': (game) => { breakGuns(game); return play(game, 10, () => game.boss.open > 0.3); },
+    'with the core open': (game) => { breakGuns(game); return play(game, 10, () => game.boss.volley > 3); },
+    'as the core hides': (game) => {
+      breakGuns(game);
+      play(game, 4);
+      game.boss.hp = Math.round(C.RAMPART.core_hp * 0.5);
+      return play(game, 10, () => game.boss.wall > 0);
+    },
+    'falling apart': (game) => {
+      breakGuns(game);
+      play(game, 4);
+      game.hurtEnemy(game.boss, 1e6);
+      return play(game, 5, () => game.hulks[0]?.age > C.RAMPART.break_at + 0.3);
+    },
+  };
+  for (const [state, reach] of Object.entries(states)) {
+    for (const seconds of [0, 4]) {
+      seed(5);
+      frame = 0;
+      const game = atRampart();
+      assert.ok(reach(game), `never ${state}`);
+      const copy = checkCarriesOver(game, seconds);
+      if (!seconds) assert.equal(copy.app.top.constructor.name, 'PauseMenu', state);
+    }
+  }
+});
+
 test('both flagships carry over while they fight, and leave if ignored', () => {
   for (const kind of ['flagCarrier', 'flagWarlord']) {
     const game = newGame(1);
@@ -532,7 +615,7 @@ test('a saved run with an unknown kind of enemy is refused', () => {
 
 test("a run carries over while a bomb's ring spreads, and while Leviathan's wreck sinks", () => {
   const game = newGame(3);
-  play(game, 10);
+  play(game, 6);
   const { pos } = game.player;
   assert.ok(play(game, 20, () => game.enemies.some((e) => e.pos.y > 50 && e.pos.distSq(pos) < 150 ** 2)));
   game.player.bombs = 1;
@@ -687,6 +770,94 @@ test('a bomb takes a real bite out of a flying boss', () => {
   }
 });
 
+test("Rampart's walls always leave a way through that can be reached from the last one", () => {
+  for (const [difficulty, loop] of [['easy', 0], ['normal', 0], ['hard', 0], ['hard', 1]]) {
+    const game = atRampart(difficulty, loop), { count, first_x, step } = C.LANES;
+    for (const enemy of game.enemies) enemy.hp = enemy.maxHp = 1e9;
+    game.boss.hp = 1e9;
+    let dropped = [];
+    const real = game.firePattern.bind(game);
+    game.firePattern = (pos, kind, angle) => {
+      assert.deepEqual([kind, angle], ['shard', 90]);
+      dropped.push((pos.x - first_x) / step);
+      real(pos, kind, angle);
+    };
+    let last = null, warned = 0;
+    for (let walls = 0; walls < 12;) {
+      play(game, 1 / 60);
+      if (game.boss.wall > 0) warned += 1 / 60;
+      if (!dropped.length) continue;
+      const free = Array.from({ length: count }, (_, lane) => lane).filter((lane) => !dropped.includes(lane));
+      assert.equal(dropped.length, count - 2);
+      assert.deepEqual(free, [game.boss.gap, game.boss.gap + 1]);       // the dark ports told the truth
+      const middle = first_x + (free[0] + 0.5) * step;
+      if (last !== null) {
+        assert.ok(middle !== last, 'the way through stays where it was');
+        // Even without boost, and even just below the hull where the shards come at once.
+        assert.ok(Math.abs(middle - last) / C.PLAYER_SPEED < warned, `${Math.abs(middle - last)} px in ${warned.toFixed(2)} s`);
+      }
+      last = middle;
+      warned = 0;
+      dropped = [];
+      walls++;
+    }
+  }
+});
+
+test('nothing but the hull hurts above its front edge, and the hull shoves the plane out', () => {
+  const game = atRampart(), { player } = game;
+  Object.assign(game, { shots: [] });
+  player.invuln = 0;
+  player.health = C.PLAYER_HEALTH;
+  const edge = () => game.boss.middle + C.RAMPART.front;
+  player.pos.set(225, edge() + 40);
+  player.sync();
+  const up = () => {                          // press against it
+    game.app.keys = new Set(['KeyW']);
+    game.update(1 / 60);
+  };
+  for (let n = 0; n < 30 && player.health === C.PLAYER_HEALTH; n++) up();
+  assert.equal(player.health, C.PLAYER_HEALTH - C.CONTACT_DAMAGE);
+  game.app.keys = new Set();
+  for (let n = 0; n < 40; n++) game.update(1 / 60);
+  assert.ok(player.rect.top >= edge() - 2, 'still inside');
+  assert.equal(player.health, C.PLAYER_HEALTH - C.CONTACT_DAMAGE);
+
+  // While it flies in it only pushes.
+  const early = newGame(3);
+  jumpTo(early, 18);
+  early.player.pos.set(100, 40);
+  for (let n = 0; n < 60 * 7; n++) {
+    early.app.keys = new Set(early.boss?.middle > C.RAMPART.y - 20 ? [] : ['KeyW']);     // it hurts once in place
+    if (early.boss && !early.boss.entering) break;
+    early.fireTimer = 1;
+    early.update(1 / 60);
+  }
+  assert.ok(early.boss && !early.boss.entering);
+  assert.equal(early.player.health, C.PLAYER_HEALTH);
+});
+
+test('Rampart hides its core twice, with one wall each time and nothing in the air', () => {
+  const game = atRampart();
+  breakGuns(game);
+  assert.ok(play(game, 10, () => !game.boss.invulnerable));
+  let walls = 0;
+  const real = game.fireWall.bind(game);
+  game.fireWall = (...args) => { walls++; real(...args); };
+  for (const share of C.RAMPART.core_phases) {
+    game.boss.hp = Math.round(C.RAMPART.core_hp * share) - 5;
+    game.update(1 / 60);
+    assert.ok(game.boss.invulnerable || game.boss.breakTimer > 0);
+    assert.equal(game.shots.length, 0);
+    const before = walls;
+    assert.ok(play(game, 10, () => {
+      if (game.boss.breakTimer > 0) assert.ok(game.shots.every((shot) => shot.kind === 'shard'));
+      return !game.boss.invulnerable;
+    }), 'it stays shut');
+    assert.equal(walls, before + 1);
+  }
+});
+
 test("Leviathan's last beam projector leaves time to shoot back at it", () => {
   const game = atSection(3);
   assert.ok(play(game, 20, () => !game.boss.moving));
@@ -742,6 +913,33 @@ test('beating a boss unlocks the next stage and goes there, and the last leads t
     assert.equal(game.bgIndex, (stage + 1) % C.STAGES.length);
     assert.equal(game.loop, stage === C.STAGES.length - 1 ? 1 : 0);
   });
+});
+
+test('Rampart is no stage boss: beating it unlocks nothing and leads to wave 19', () => {
+  const heard = [];
+  listenTo((what) => heard.push(what));
+  const game = newGame(3);
+  game.app.settings.unlocked_stage = 4;
+  jumpTo(game, 17);
+  assert.ok(play(game, 5, () => game.wave === 17));
+  jumpTo(game, 18);
+  assert.ok(play(game, 2, () => game.wave === 18));
+  assert.deepEqual([game.banner.title, game.banner.sub], ['WARNING', 'RAMPART APPROACHING']);
+  assert.equal(heard.filter((what) => String(what).startsWith('music')).at(-1), 'music boss');
+  assert.ok(play(game, 10, () => game.boss));
+  assert.ok(sweep(game, 60, () => !game.boss), "it can't be beaten");
+  assert.equal(heard.filter((what) => String(what).startsWith('music')).at(-1), 'music stage2');
+  assert.equal(game.app.settings.unlocked_stage, 4);
+  assert.ok(play(game, 1, () => game.banner?.title === 'RAMPART DOWN'));
+  assert.deepEqual(game.powerups.slice(-2).map(({ kind }) => kind)[0], 'heal');
+  assert.ok(play(game, 10, () => {
+    assert.equal(game.fade, 0);               // the map goes on: no fade to the next stage
+    return game.wave === 19;
+  }));
+  assert.equal(game.stage, 3);
+  assert.equal(bossOf(20), 'blizzard');
+  assert.ok(!game.boss && game.plan.length > 1);
+  listenTo(() => {});
 });
 
 test('hits cost health, more on Hard and less on Easy, and end in game over', () => {
@@ -842,3 +1040,25 @@ for (const [i, { name, boss }] of C.STAGES.entries()) {
     assert.ok(met, `${boss} never came`);
   });
 }
+
+test('the whole fight with Rampart, drawn all the way, on every difficulty and on loop 2', () => {
+  for (const [difficulty, loop] of [['easy', 0], ['normal', 0], ['hard', 0], ['hard', 1]]) {
+    const game = atRampart(difficulty, loop), painter = checkedPainter(), wave = game.wave, start = frame;
+    assert.ok(game.boss instanceof Rampart);
+    const seen = new Set();
+    for (let n = 0; game.wave === wave && n < 1800; n++) {
+      play(game, 0.1);
+      game.draw(painter);
+      if (n % 10 === 0) checkNumbers(game);
+      if (!game.boss) continue;
+      const { marks, hp, maxHp } = game.boss;
+      const guns = game.enemies.reduce((sum, enemy) => (enemy instanceof RampartGun ? sum + Math.max(0, enemy.hp) : sum), 0);
+      assert.ok(hp >= guns && hp <= maxHp, 'the bar does not match the guns');
+      assert.ok(marks.every((mark, i) => mark > 0 && mark < 1 && (!i || mark < marks[i - 1])));
+      seen.add(game.enemies.length > 1 ? 'guns' : `core ${game.boss.phase}`);
+    }
+    assert.equal(game.wave, wave + 1, `${difficulty}: not beaten in three minutes`);
+    assert.deepEqual([...seen], ['guns', 'core 1', 'core 2', 'core 3']);
+    assert.ok((frame - start) / 60 > 25, `${difficulty}: over in ${(frame - start) / 60} s`);
+  }
+});

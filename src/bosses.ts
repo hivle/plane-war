@@ -1,4 +1,5 @@
-/** The bosses: what they all share, and the six that fly. Leviathan is in leviathan.ts. */
+/** The bosses: what they all share, and the six ordinary ones. The two built of parts are in
+ *  leviathan.ts and rampart.ts. */
 import { IMG } from './assets';
 import * as C from './config';
 import { Enemy } from './enemies';
@@ -173,9 +174,7 @@ export class StageBoss extends Boss {
         case 'blizzard': {
           // Alternate the open lane between left, centre and right.
           const gap = [2, 5, 8, 5][n % 4];
-          for (let lane = 0; lane < 11; lane++) {
-            if (Math.abs(lane - gap) > 1) game.firePattern(new Vec(25 + lane * 40, this.pos.y + 34), 'shard', 90);
-          }
+          game.fireWall(this.pos.y + 34, (lane) => Math.abs(lane - gap) <= 1);
           t.main = 2.25 - p * 0.22;
           break;
         }

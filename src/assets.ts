@@ -37,6 +37,8 @@ const PICTURES: Record<string, string> = {
   ...Object.fromEntries([...Object.keys(C.BOSSES), 'dart', 'kite', 'swift'].map(k => [k, `sprites/${k}.png`])),
   leviathan_parts: 'sprites/leviathan_parts.png',
   leviathan_core: 'sprites/leviathan_core.png',
+  rampart_parts: 'sprites/rampart_parts.png',
+  rampart_port: 'sprites/rampart_port.png',
   ...Object.fromEntries(POWER_KINDS.map((k) => [`powerup_${k}`, `sprites/powerup_${k}.png`])),
 };
 
@@ -127,6 +129,9 @@ const BLAST_SHIFTS = [[-1, -14], [-1, -10], [0, -9], [1, -8], [2, -6], [1, -5], 
 // The nine 64 px cells of leviathan_parts.png, in order.
 const LEVIATHAN_CELLS = ['turret', 'dome', 'silo', 'silo_open', 'hangar', 'hangar_open', 'beam', 'beam_hot', 'wreck'] as const;
 
+// And the first four of rampart_parts.png; the other four are its core.
+const RAMPART_CELLS = ['turret', 'launcher', 'launcher_open', 'wreck'] as const;
+
 interface Pictures {
   backgrounds: Tex[];             // one tall scrolling strip per stage
   previews: Tex[];                // a landscape slice of each stage's map, for the stage-select screen
@@ -146,9 +151,10 @@ interface Pictures {
   gunship: Tex[];                 // its hatch, from open to shut
   patrol: Record<C.PatrolKey, Tex[]>;
   flagship: Record<C.FlagshipKey, Tex>;
-  boss: Record<C.BossKey, Tex[]>;       // (Leviathan: its core, shutters closed to open)
+  boss: Record<C.BossKey, Tex[]>;       // (Leviathan and Rampart: the core, shutters closed to open)
   bays: Record<C.FlyerKey, BayPictures[]>;      // the left and the right one
   leviathan: { hull: Tex; gun: Record<(typeof LEVIATHAN_CELLS)[number], Tex>; ruin: Tex; icon: Tex };
+  rampart: { hull: Tex; port: Tex; gun: Record<(typeof RAMPART_CELLS)[number], Tex>; halves: Tex[]; icon: Tex };
   rocket: Tex;
   missile: Tex;
   ring: Tex[];
@@ -222,6 +228,37 @@ function leviathanPictures(hull: Tex, parts: Tex): Pictures['leviathan'] {
   return { hull, gun, ruin: scale(gun.wreck, 112, 112), icon: shrunkIcon(tex(canvas), 50) };
 }
 
+/** The fortress. `port` is a lit one, to go over the dark ones on the hull. */
+function rampartPictures(hull: Tex, parts: Tex, port: Tex, core: Tex): Pictures['rampart'] {
+  const { mounts, mount_y, core_y, tooth } = C.RAMPART;
+  const gun = Object.fromEntries(RAMPART_CELLS.map((name, i) => [name, sub(parts, i * 64, 0, 64, 64)])) as Pictures['rampart']['gun'];
+  /** The hull with something on every mount and in the core. */
+  const fitted = (on: (kind: C.FortGunKind) => Tex, middle: Tex) => {
+    const { canvas, ctx } = blank(hull.w, hull.h);
+    const put = (t: Tex, x: number, y: number): void => ctx.drawImage(t.canvas, hull.w / 2 + x - t.w / 2, hull.h / 2 + y - t.h / 2);
+    ctx.drawImage(hull.canvas, 0, 0);
+    for (const [kind, x] of mounts) put(on(kind), x, mount_y);
+    put(middle, 0, core_y);
+    return tex(canvas);
+  };
+  // The two halves of the wreck, torn along a jagged line down the middle: `tooth` px to either side of it.
+  const ruin = fitted(() => gun.wreck, scale(gun.wreck, 80, 80));
+  const halves = [-1, 1].map((side) => {
+    const { canvas, ctx } = blank(hull.w / 2 + tooth, hull.h);
+    const [tear, end] = side < 0 ? [hull.w / 2, 0] : [tooth, canvas.width];
+    ctx.beginPath();
+    ctx.moveTo(end, 0);
+    for (let i = 0; i <= 10; i++) ctx.lineTo(tear + (i % 2 ? tooth : -tooth), i * hull.h / 10);
+    ctx.lineTo(end, hull.h);
+    ctx.clip();
+    ctx.drawImage(ruin.canvas, tear - hull.w / 2, 0);
+    return tex(canvas);
+  });
+  const down = rotate(gun.turret, -90);
+  const whole = fitted((kind) => (kind === 'turret' ? down : gun.launcher), core);
+  return { hull, port, gun, halves, icon: sub(whole, 40, 0, 410, 170) };
+}
+
 /** Prepare every picture. Call once, after the files have loaded. */
 export function buildPictures(scene: Phaser.Scene): void {
   useTextures(scene.textures);
@@ -285,7 +322,7 @@ export function buildPictures(scene: Phaser.Scene): void {
   IMG.boss = {} as Pictures['boss'];
   IMG.bays = {} as Pictures['bays'];
   for (const key of Object.keys(C.BOSSES) as C.BossKey[]) {
-    if (key === 'leviathan') continue;
+    if (key === 'leviathan' || key === 'rampart') continue;
     const hull = file(key), bay = C.BAYS[key];
     IMG.boss[key] = bossFrames(key, hull);
     IMG.bays[key] = bayPictures(hull, bay, bay.darts ? IMG.patrol.dart[0] : IMG.drone[0]);
@@ -293,6 +330,9 @@ export function buildPictures(scene: Phaser.Scene): void {
   const core = file('leviathan_core');
   IMG.boss.leviathan = [0, 1, 2, 3].map((i) => sub(core, i * 96, 0, 96, 96));
   IMG.leviathan = leviathanPictures(file('leviathan'), file('leviathan_parts'));
+  const fort = file('rampart_parts');
+  IMG.boss.rampart = [4, 5, 6, 7].map((i) => sub(fort, i * 64, 0, 64, 64));
+  IMG.rampart = rampartPictures(file('rampart'), fort, file('rampart_port'), IMG.boss.rampart[0]);
   IMG.rocket = scale(part(sheet, ROCKET_RECT), 27, 12);         // nose points right
   IMG.missile = addColor(IMG.rocket, [0, 70, 130]);             // your homing missiles: blue
   IMG.coin = coinFrames();

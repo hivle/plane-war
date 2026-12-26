@@ -1,7 +1,7 @@
 /** The ordinary enemies, and the base class every enemy and boss shares. */
 import { IMG } from './assets';
 import * as C from './config';
-import { Anim, Entity } from './entity';
+import { Anim, Entity, touching } from './entity';
 import type { GameScreen } from './game';
 import { type Tex, Vec, clamp, rand } from './gfx';
 
@@ -27,6 +27,11 @@ export class Enemy extends Entity {
 
   get invulnerable(): boolean {
     return false;
+  }
+
+  /** Is the plane flying into it? One on the hull below never collides. */
+  rams(plane: Entity): boolean {
+    return !this.ground && touching(plane, this);
   }
 
   /** It is about to fire or launch: 0-1, how close that is. */

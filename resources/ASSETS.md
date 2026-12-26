@@ -42,6 +42,9 @@ only add to them; none replaces an original.
 | `sprites/blizzard.png` | 414 x 298 | Stage 4 boss, **Blizzard** |
 | `sprites/furnace.png` | 418 x 272 | Stage 5 boss, **Furnace** |
 | `sprites/phoenix.png` | 428 x 289 | Stage 6 boss, **Phoenix** |
+| `sprites/rampart.png` | 490 x 170 | Hull of the stage 4 mid-boss, **Rampart**: a fortress as wide as the screen, with bare mounts, an empty core well and a row of 11 dark ports |
+| `sprites/rampart_parts.png` | 512 x 64 | Rampart's parts, eight 64 x 64 cells in a row: turret (barrels pointing right), fireball launcher closed and open, wreck, then its core with the shutters closed, half open, open, open and brighter |
+| `sprites/rampart_port.png` | 24 x 18 | A lit port, drawn over a dark one where a shard is about to drop |
 | `sprites/leviathan.png` | 490 x 2600 | Hull of the stage 7 boss, **Leviathan**: bow at the bottom, engines at the top, bare mounts where the guns go |
 | `sprites/leviathan_parts.png` | 576 x 64 | Leviathan's guns, nine 64 x 64 cells in a row: turret (barrel pointing right), dome, silo closed and open, hangar closed and open, beam projector idle and charging, wreck |
 | `sprites/leviathan_core.png` | 384 x 96 | Leviathan's reactor core, four 96 x 96 cells: shutters closed, half open, open, open and brighter |
@@ -61,8 +64,8 @@ These pictures are used at exactly the size of the file:
 - The six bosses. Their moving parts are drawn on top by `src/arcadeArt.ts`, and
   the doors of the bays in their wings are cut out of the picture itself, at the
   places set in `BAYS` in `src/config.ts`. A new boss picture needs both redone.
-- The three Leviathan pictures. The guns sit on the mounts painted on the hull;
-  their positions are in `LEVIATHAN` in `src/config.ts`.
+- The three Leviathan pictures and the three Rampart ones. The guns sit on the mounts
+  painted on the hull; their positions are in `LEVIATHAN` and `RAMPART` in `src/config.ts`.
 
 `flight.png`, `enemy.png`, `explosion.png` and `bullet.png` are sheets: keep the
 frames where they are.
