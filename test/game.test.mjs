@@ -12,7 +12,7 @@ const save = await load('save');
 const { GameScreen } = await load('game');
 const { Beam } = await load('leviathan');
 const { Vec } = await load('gfx');
-const { Bullet, EnemyShot, Missile, PatternShot, Rocket } = await load('shots');
+const { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, fireballTurns } = await load('shots');
 const { buildWave } = await load('waves');
 
 beforeEach(() => {
@@ -278,6 +278,78 @@ test('the fastest shot on Hard, second loop, still leaves 0.9 s to dodge', () =>
   }
 });
 
+// ------------------------------------------------------------------ fireballs ---
+
+test('a fireball spins as fast as it flies, but never flickers or stands still', () => {
+  const { roll, vary, turns: [slowest, fastest] } = C.FIREBALL;
+  for (const { shot_speed } of Object.values(C.DIFFICULTIES)) {
+    for (const loop of [0, 1, 2]) {
+      const speed = C.SHOT_SPEEDS.fireball * shot_speed * (1 + C.LOOP_SHOT_SPEED * loop);
+      assert.ok(Math.abs(speed / fireballTurns(speed) - roll) < 1e-6, `at ${speed} px/s it is held back`);
+    }
+  }
+  // Each picture shows for at least four frames at 60 a second, and at most a quarter of a second.
+  assert.ok(fastest * 4 <= 60 / 4 && slowest * 4 >= 4);
+  assert.equal(fireballTurns(1e4), fastest);
+  assert.equal(fireballTurns(1), slowest);
+
+  const speed = C.SHOT_SPEEDS.fireball, particles = { trail() {} };
+  const wave = Array.from({ length: 40 }, () => new Fireball(new Vec(200, 100), new Vec(0, speed), 1, 1));
+  const started = new Set(wave.map((ball) => ball.image));
+  assert.equal(started.size, 4);
+  const changes = wave.map((ball) => {
+    let count = 0;
+    for (let n = 0, last = ball.image; n < 480; n++) {
+      ball.update(1 / 60, particles, null);
+      if (ball.image !== last) count++;
+      last = ball.image;
+    }
+    return count;
+  });
+  const usual = 8 * 4 * speed / roll;               // eight seconds, four pictures a turn
+  for (const count of changes) assert.ok(count >= usual * (1 - vary) - 1 && count <= usual * (1 + vary) + 1, `${count} pictures`);
+  assert.ok(new Set(changes).size > 3, 'they all spin at the same pace');
+});
+
+/** Which way it turns: 1 if its pictures come in the order of the clockwise swirl. */
+function turning(ball) {
+  const { right, left } = IMG.fireball, was = ball.image;
+  const frames = right.includes(was) ? right : left;
+  while (ball.image === was) ball.update(1 / 60, { trail() {} }, null);
+  assert.equal(ball.image, frames[(frames.indexOf(was) + 1) % 4]);
+  return frames === right ? 1 : -1;
+}
+
+test('fireballs swirl clockwise from the right wing and the other way from the left', () => {
+  const game = newGame();
+  for (const [kind, count] of [['gunship', 2], ['kite', 1], ['boss', 4]]) {
+    Object.assign(game, { enemies: [], shots: [] });
+    if (kind === 'boss') game.spawnBoss('rotor', 1);
+    else game.spawn(kind);
+    const [unit] = game.enemies;
+    unit.pos.set(200, 200);
+    game.fireFireballs(unit, count);
+    assert.equal(game.shots.length, 2 * count);
+    for (const ball of game.shots) assert.equal(turning(ball), Math.sign(ball.pos.x - unit.pos.x), kind);
+    const copy = checkCarriesOver(game, 0);
+    assert.deepEqual(copy.shots.map(turning), game.shots.map(turning));
+  }
+});
+
+test('only the round middle of a fireball hurts, whatever way it is turned', () => {
+  for (const swirl of [1, -1]) {
+    const ball = new Fireball(new Vec(200, 200), new Vec(0, 70), 1, swirl);
+    for (let n = 0; n < 60; n++) {
+      ball.update(1 / 60, { trail() {} }, null);
+      const { w, h, bits } = ball.mask;
+      assert.deepEqual([w, h], [ball.rect.w, ball.rect.h]);
+      const wide = Math.max(...Array.from({ length: h }, (_, y) => bits.slice(y * w, y * w + w).reduce((a, b) => a + b, 0)));
+      assert.equal(wide, C.FIREBALL.core);
+      assert.equal(bits[0], 0);
+    }
+  }
+});
+
 // ------------------------------------------------------------------ power-ups ---
 
 /** How often a random power-up is POWER, out of a thousand, with this gun on this wave. */
@@ -339,7 +411,8 @@ function snapshot(app) {
 }
 
 /** Save the run and load it in another tab. It must be the same there, and still be the same
- *  after both have flown on for `seconds`: that also finds what the snapshot itself misses. */
+ *  after both have flown on for `seconds`: that also finds what the snapshot itself misses.
+ *  Returns the copy. */
 function checkCarriesOver(game, seconds = 2) {
   const before = snapshot(game.app);
   localStorage.setItem('resume:/', String(Date.now()));
@@ -349,7 +422,10 @@ function checkCarriesOver(game, seconds = 2) {
   const copy = tab.screens[0], start = frame;
   assert.equal(copy.boss?.key, game.boss?.key);
   copy.enemies.forEach(({ image }, i) => assert.ok(image === game.enemies[i].image, `another picture of ${game.enemies[i].constructor.name}`));
-  if (!seconds) return;
+  copy.shots.forEach(({ image }, i) => {
+    if (game.shots[i] instanceof Fireball) assert.ok(image === game.shots[i].image, 'another picture of a fireball');
+  });
+  if (!seconds) return copy;
   game.hitstop = 0;                 // a freeze-frame isn't saved
   const dice = Math.floor(Math.random() * 1e6);
   const [one, two] = [game, copy].map((flown) => {
@@ -359,6 +435,7 @@ function checkCarriesOver(game, seconds = 2) {
     return [snapshot(flown.app), Math.random()];     // the same dice were rolled too
   });
   assert.deepEqual(two, one, `not the same after ${seconds} s`);
+  return copy;
 }
 
 for (const [i, { name, boss }] of C.STAGES.entries()) {

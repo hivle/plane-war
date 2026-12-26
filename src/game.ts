@@ -385,7 +385,8 @@ export class GameScreen extends Screen {
   }
 
   /** A wave of slow fireballs: `count` fanning down and outward from each wing of `unit`.
-   *  These are left hanging in the air, so they don't have to outrun it. */
+   *  These are left hanging in the air, so they don't have to outrun it. Each rolls off its
+   *  wing: clockwise from the right one, the other way from the left. */
   fireFireballs(unit: Enemy, count: number): void {
     if (this.deadTimer !== null) return;
     const f = C.BOSS_FIREBALLS;
@@ -398,7 +399,7 @@ export class GameScreen extends Screen {
         // 90 degrees is straight down. A boss's wings reach the edges of the screen, so its
         // fireballs fan inward: outward they would be gone at once.
         const angle = unit.size === 'boss' ? 90 + side * (off - 12) : 90 - side * off;
-        this.shots.push(new Fireball(wing, Vec.polar(speed, angle), C.ORB_DAMAGE));
+        this.shots.push(new Fireball(wing, Vec.polar(speed, angle), C.ORB_DAMAGE, side < 0 ? -1 : 1));
       }
     }
     this.enemySound('enemy_shoot');

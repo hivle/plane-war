@@ -5,7 +5,7 @@ import * as C from './config';
 import type { Particles } from './effects';
 import type { Enemy } from './enemies';
 import { Anim, Entity } from './entity';
-import { type Tex, Vec, clamp, headingImage, maskOf, rand, rotated } from './gfx';
+import { Mask, type Tex, Vec, clamp, headingImage, maskOf, rand, rotated } from './gfx';
 import type { Player } from './player';
 
 // -------------------------------------------------------------- player shots ---
@@ -143,17 +143,39 @@ export class PatternShot extends EnemyShot {
   }
 }
 
-/** The slow, spinning fireball that bosses, Gunships and the Ace leave drifting. Each
- *  one starts at its own point in the swirl and spins at its own pace, so a wave of
- *  them doesn't turn in step. */
+/** Which way a fireball swirls: 1 clockwise, -1 the other way. */
+export type Swirl = 1 | -1;
+
+/** Turns per second of a fireball that flies at `speed`, as if it rolled along. `own`: how
+ *  much this one differs from the others. */
+export function fireballTurns(speed: number, own = 1): number {
+  const { roll, turns: [slowest, fastest] } = C.FIREBALL;
+  return clamp(speed / roll * own, slowest, fastest);
+}
+
+/** The round middle of a fireball, the same through the whole swirl. */
+const fireballCore = new Mask(16, 16, Uint8Array.from({ length: 256 }, (_, i) =>
+  (Math.hypot(i % 16 - 7.5, Math.floor(i / 16) - 7.5) < C.FIREBALL.core / 2 ? 1 : 0)));
+
+/** The slow, spinning fireball that is left hanging in the air. Each one starts at its own
+ *  point in the swirl and spins at its own pace, so a wave of them doesn't turn in step. */
 export class Fireball extends EnemyShot {
   private spin: Anim;
 
-  constructor(pos: Vec, vel: Vec, damage: number) {
-    const spin = new Anim(IMG.fireball, C.FIREBALL_SPIN_TIME * rand(0.75, 1.3));
-    spin.index = Math.floor(Math.random() * spin.frames.length);
-    super(pos, vel, damage, spin.frames[spin.index]);
+  constructor(pos: Vec, vel: Vec, damage: number, readonly swirl: Swirl) {
+    const frames = swirl > 0 ? IMG.fireball.right : IMG.fireball.left, { vary } = C.FIREBALL;
+    const turns = fireballTurns(vel.length(), rand(1 - vary, 1 + vary));
+    const spin = new Anim(frames, 1 / (turns * frames.length));
+    spin.index = Math.floor(Math.random() * frames.length);
+    spin.timer = Math.random() * spin.frameTime;
+    super(pos, vel, damage, spin.image);
     this.spin = spin;
+    this.mask = fireballCore;
+  }
+
+  setImage(image: Tex): void {
+    super.setImage(image);
+    this.mask = fireballCore;
   }
 
   update(dt: number, particles: Particles, target: Player | null): void {

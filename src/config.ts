@@ -160,7 +160,12 @@ export const BOSS = {
 export const BOSS_FIREBALLS = {
   fan: [15, 75] as const, count: [3, 4, 5] as const, every: [3.0, 2.6, 2.2] as const, first: 2.5,
 };
-export const FIREBALL_SPIN_TIME = 0.09;   // seconds per frame of a fireball's swirl
+// The fireballs seem to roll: one turn for every `roll` px they fly, so the faster ones of Hard
+// and the later loops spin faster too. Each differs by up to `vary`. A turn is four pictures: at
+// the upper limit (turns/s) each still shows for four frames of a 60 Hz screen, so the swirl
+// never flickers or seems to run backwards; below the lower one it would look frozen.
+// `core`: px across the round middle that hurts, of the 16 you see. The loose sparks don't.
+export const FIREBALL = { roll: 36, vary: 0.12, turns: [1.2, 3.75] as const, core: 12 };
 
 // --- Leviathan ----------------------------------------------------------------------
 // The stage 7 boss: a warship wider than the screen that scrolls down under the plane and

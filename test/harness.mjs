@@ -89,7 +89,7 @@ Object.assign(IMG, {
   shot: box(8, 32),
   rounds: each(['lance', 'wave', 'burst', 'shard', 'blade', 'ember'], () => box(14, 20)),
   orb: box(20, 20),
-  fireball: boxes(4, 30, 25),
+  fireball: { right: boxes(4, 16, 16), left: boxes(4, 16, 16) },
   bullet_hit: boxes(3, 30, 25),
   rocket: box(27, 12),
   missile: box(27, 12),

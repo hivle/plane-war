@@ -137,7 +137,7 @@ interface Pictures {
   ace: Tex;
   shot: Tex;
   rounds: ReturnType<typeof projectiles>;
-  fireball: Tex[];
+  fireball: { right: Tex[]; left: Tex[] };    // the way it swirls: right = clockwise
   bullet_hit: Tex[];
   explosion: Tex[];
   drone: Tex[];
@@ -166,15 +166,17 @@ interface Pictures {
 /** Every prepared picture, by name. Filled by buildPictures(). */
 export const IMG = {} as Pictures;
 
+/** The mirror image, left to right. */
+function flip(frame: Tex): Tex {
+  const { canvas, ctx } = blank(frame.w, frame.h);
+  ctx.translate(frame.w, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(frame.canvas, 0, 0);
+  return tex(canvas);
+}
+
 // Keep the original plane's cockpit and wing markings consistent across all poses.
 function flightFrames(sheet: Tex, original: Tex): Pictures['flight'] {
-  const flip = (frame: Tex): Tex => {
-    const { canvas, ctx } = blank(frame.w, frame.h);
-    ctx.translate(frame.w, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(frame.canvas, 0, 0);
-    return tex(canvas);
-  };
   const poses = (level: Tex, bank: Tex) => {
     const left = [level, rotate(level, 2), rotate(level, 4), bank];
     return { level, left, right: [level, ...left.slice(1).map(flip)] };
@@ -247,13 +249,14 @@ export function buildPictures(scene: Phaser.Scene): void {
   // Player shot: a fast bolt (nose up), so it reads at speed without any animation.
   IMG.shot = file('shot');
   IMG.rounds = projectiles();
-  // Fireball sheet: 7 frames in one row - 4 spinning frames (the slow fireballs every
-  // boss breathes from its wings), then 3 impact frames (where one of your bolts lands).
+  // Fireball sheet: 7 frames in one row - 4 spinning frames (the slow fireballs, exactly
+  // twice as big and without their empty border), then 3 impact frames (where one of your
+  // bolts lands). The swirl turns clockwise; its mirror image turns the other way.
   const row = file('bullet');
   const fw = Math.floor(row.w / 7);
-  const cells = Array.from({ length: 7 }, (_, i) => scale(sub(row, i * fw, 0, fw, row.h), 30, 25));
-  IMG.fireball = cells.slice(0, 4);
-  IMG.bullet_hit = cells.slice(4);
+  const swirl = [0, 1, 2, 3].map((i) => scale(sub(row, i * fw + 8, 6, 8, 8), 16, 16));
+  IMG.fireball = { right: swirl, left: swirl.map(flip) };
+  IMG.bullet_hit = [4, 5, 6].map((i) => scale(sub(row, i * fw, 0, fw, row.h), 30, 25));
 
   const boom = file('explosion');
   const bw = Math.floor(boom.w / 4), bh = Math.floor(boom.h / 4);

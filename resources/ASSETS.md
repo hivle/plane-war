@@ -27,7 +27,7 @@ only add to them; none replaces an original.
 | `enemy.png` | sheet | Every part is used: propeller pod = **Drone** (2 frames) and the pods of the **Dreadnought**; armoured airship = **Gunship**, 58 wide (its 4 frames are a hatch in the nose, from open to shut, that opens for each rocket) and the Dreadnought's hull, 66 wide (hatch shut); rocket = enemy rockets and (tinted blue) your homing missiles; green ring = **score rings**; 13-frame fireball = big explosions |
 | `explosion.png` | 72 | Standard explosion (4x4 frames). The fire wanders across the sheet, so each frame is moved back to the middle: `BLAST_SHIFTS` in `src/assets.ts` |
 | `sprites/shot.png` | 8 x 32 | Your standard shot: a bolt pointing up (turned for angled shots) |
-| `sprites/bullet.png` | 30 x 25 | Fireball sheet: 4 spinning frames = the slow fireballs that bosses, Gunships, Kites and the Ace leave drifting, then 3 impact frames = where one of your shots lands |
+| `sprites/bullet.png` | sheet | Fireball sheet, 7 cells of 24 x 20: 4 spinning frames = the slow **fireballs** of every boss and many planes, drawn at exactly twice their size (a ball 16 across, of which the middle 12 hurt), clockwise from a right wing and mirrored from a left one; then 3 impact frames = where one of your shots lands, 30 x 25 |
 | `sprites/enemy_bullet.png` | 20 x 20 | Enemy orb (only the bright core hurts) |
 | `sprites/powerup_*.png` | 28 x 28 | The ten pick-ups: `power` (orange), `rapid` (yellow), `missile` (purple), `shield` (cyan), `heal` (red), `energy` (blue), `bomb` (white), and three round ones: `pulse` (blue), `salvo` (orange) and `bank` (gold). At 18 x 18 some are also the icons in the console |
 | `sprites/shield.png` | 72 x 76 | Shield bubble around the player |

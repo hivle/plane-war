@@ -87,7 +87,7 @@ const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => En
     return new Bullet(0, 0, Math.round(Math.atan2(v.x, -v.y) * 180 / Math.PI), ammo);
   }],
   ['Missile', Missile, () => new Missile(0, 0, 1)],
-  ['Fireball', Fireball, () => new Fireball(new Vec(), new Vec(), 0)],
+  ['Fireball', Fireball, (d) => new Fireball(new Vec(), new Vec(), 0, d.swirl === -1 ? -1 : 1)],
   ['Rocket', Rocket, (d) => new Rocket(new Vec(), vec(d.vel), 0)],
   ['PatternShot', PatternShot, (d) => {
     if (d.kind !== 'blade' && d.kind !== 'shard' && d.kind !== 'ember') throw new Error('bad shot');
