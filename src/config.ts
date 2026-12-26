@@ -262,7 +262,7 @@ export const BOSSES = {
   rotor:    { name: 'ROTOR', hp: 480, about: 'TWIN FANS AND ROCKET PAIRS' },
   manta:    { name: 'MANTA', hp: 1050, about: 'CROSSING SHOTS FROM BOTH WINGS' },
   eclipse:  { name: 'ECLIPSE', hp: 1400, about: 'REVERSING SPIRAL BURSTS' },
-  blizzard: { name: 'BLIZZARD', hp: 1650, about: 'FIND THE GAP IN THE ICE WALL' },
+  blizzard: { name: 'BLIZZARD', hp: 1550, about: 'FIND THE GAP IN THE ICE WALL' },
   furnace:  { name: 'FURNACE', hp: 2000, about: 'RING BURSTS AND DRONE ESCORTS' },
   phoenix:  { name: 'PHOENIX', hp: 2100, about: 'WING SWEEPS AND A BEAM' },
   leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
@@ -363,10 +363,10 @@ export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][
     { len: 17, units: { fighter: 12, vee: 3, kite: 10, gunship: 3, ace: 1, flagWarlord: 1 } },
   ],
   [ // Frost Pass: find the gap in the wall, first in Rampart's
-    { len: 15, units: { wall: 5, dart: 8, fighter: 10, kite: 4, dreadnought: 3, gunship: 1 } },
-    { len: 16, units: { wall: 5, vee: 5, dart: 6, kite: 7, carrier: 2, dreadnought: 1, gunship: 1, ace: 1 } },
+    { len: 14, units: { wall: 4, dart: 6, fighter: 8, kite: 4, dreadnought: 2, gunship: 1 } },
+    { len: 15, units: { wall: 5, vee: 3, dart: 6, kite: 5, carrier: 1, dreadnought: 1, gunship: 1, ace: 1 } },
     { len: 2.5, units: { midboss: 1 } },
-    { len: 18, units: { wall: 5, vee: 5, kite: 8, gunship: 2, dreadnought: 2, ace: 1, flagCarrier: 1 } },
+    { len: 15, units: { wall: 5, vee: 3, kite: 5, gunship: 1, dreadnought: 1, ace: 1, flagCarrier: 1 } },
   ],
   [ // Ash Ridge: bursts of Darts, so react fast
     { len: 15, units: { darts: 8, fighter: 14, vee: 1, dreadnought: 3, warlord: 1, gunship: 1 } },
