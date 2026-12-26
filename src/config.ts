@@ -207,12 +207,12 @@ export const leviathanHp = (k = 1): number => LEVIATHAN.sections.flatMap((s) => 
   .reduce((sum, [kind]) => sum + Math.round(LEVIATHAN.guns[kind].hp * k), Math.round(LEVIATHAN.core_hp * k));
 
 export const BOSSES = {
-  rotor:    { name: 'ROTOR', hp: 520, about: 'TWIN FANS AND ROCKET PAIRS' },
+  rotor:    { name: 'ROTOR', hp: 480, about: 'TWIN FANS AND ROCKET PAIRS' },
   manta:    { name: 'MANTA', hp: 1050, about: 'CROSSING SHOTS FROM BOTH WINGS' },
   eclipse:  { name: 'ECLIPSE', hp: 1400, about: 'REVERSING SPIRAL BURSTS' },
   blizzard: { name: 'BLIZZARD', hp: 1650, about: 'FIND THE GAP IN THE ICE WALL' },
   furnace:  { name: 'FURNACE', hp: 2000, about: 'RING BURSTS AND DRONE ESCORTS' },
-  phoenix:  { name: 'PHOENIX', hp: 2250, about: 'SWEEPS, ROCKETS AND A BEAM' },
+  phoenix:  { name: 'PHOENIX', hp: 2100, about: 'SWEEPS, ROCKETS AND A BEAM' },
   leviathan: { name: 'LEVIATHAN', hp: leviathanHp(), about: 'FOUR GUN DECKS AND A REACTOR' },
 };
 export type BossKey = keyof typeof BOSSES;
@@ -267,9 +267,9 @@ export type WaveUnit = PatrolKey | 'fighter' | 'vee' | 'wall' | 'drones' | 'dart
 export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][] = [
   [ // Desert Canyon: move and shoot, then the first Gunship
     { len: 9, units: { fighter: 10 } },
-    { len: 10, units: { fighter: 12, swift: 1, drones: 1 } },
-    { len: 12, units: { fighter: 12, swift: 2, drones: 2, ace: 1 } },
-    { len: 13, units: { fighter: 10, vee: 1, swift: 2, dreadnought: 1, gunship: 1, ace: 1 } },
+    { len: 11, units: { fighter: 11, swift: 1 } },
+    { len: 13, units: { fighter: 8, swift: 2, drones: 2, ace: 1 } },
+    { len: 14, units: { fighter: 8, vee: 1, swift: 2, dreadnought: 1, gunship: 1, ace: 1 } },
   ],
   [ // Coastline: clear the swarms
     { len: 13, units: { fighter: 12, dart: 5, drones: 4 } },
@@ -290,8 +290,8 @@ export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][
     { len: 18, units: { wall: 5, vee: 5, kite: 8, gunship: 2, dreadnought: 2, ace: 1, flagCarrier: 1 } },
   ],
   [ // Ash Ridge: bursts of Darts, so react fast
-    { len: 15, units: { darts: 6, fighter: 14, dreadnought: 2, warlord: 1 } },
-    { len: 16, units: { darts: 8, vee: 6, swift: 4, warlord: 3, ace: 1 } },
+    { len: 15, units: { darts: 8, fighter: 14, vee: 1, dreadnought: 2, warlord: 1 } },
+    { len: 16, units: { darts: 9, vee: 6, swift: 4, warlord: 3, ace: 1 } },
     { len: 17, units: { darts: 9, fighter: 12, swift: 6, dreadnought: 3, gunship: 3, drones: 3 } },
     { len: 18, units: { darts: 10, vee: 6, swift: 4, dreadnought: 2, gunship: 3, ace: 1, flagWarlord: 1 } },
   ],
@@ -299,7 +299,7 @@ export const WAVES: { len: number; units: Partial<Record<WaveUnit, number>> }[][
     { len: 16, units: { wall: 4, darts: 5, fighter: 10, swift: 8, warlord: 2, carrier: 2 } },
     { len: 17, units: { vee: 7, swift: 9, dreadnought: 3, drones: 6, gunship: 3, ace: 1 } },
     { len: 18, units: { darts: 8, wall: 5, swift: 8, warlord: 3, carrier: 3, gunship: 2 } },
-    { len: 19, units: { wall: 5, darts: 7, vee: 5, swift: 6, dreadnought: 2, gunship: 3, ace: 2, flagCarrier: 1, flagWarlord: 1 } },
+    { len: 19, units: { wall: 4, darts: 6, vee: 5, swift: 6, dreadnought: 2, gunship: 2, ace: 2, flagCarrier: 1, flagWarlord: 1 } },
   ],
   [ // Stratosphere: short waves, a breather before Leviathan
     { len: 12, units: { fighter: 10, vee: 3, kite: 5, drones: 3 } },

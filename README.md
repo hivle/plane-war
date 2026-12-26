@@ -79,13 +79,17 @@ Destroy every gun in a section and the ship moves on, which gives you a short
 rest and a power-up. The second and fourth sections also drop a Repair. The
 health bar shows the whole ship, with a mark where each section ends.
 
-Dreadnought, Carrier and Warlord fly regular patrols alongside Dart, Kite and
-Swift. POWER changes the plane's appearance and firing pattern. Enemy shots only
+Every wave has its own mix of enemies, and each stage leans on something new:
+swarms, slow shots to weave through, walls of Fighters with a gap in them,
+bursts of Darts. Dreadnought, Carrier and Warlord fly regular patrols alongside
+Dart, Kite and Swift. From stage 2 on, the last wave before each boss brings a
+Carrier or a Warlord at full size that stops to fight. POWER changes the plane's appearance and firing pattern. Enemy shots only
 hit the middle of the plane, which is the same size at every power level; the
 body that touches enemies and collects pick-ups matches the airframe you see,
 and turning never changes it. Boosting drains the energy meter in
 the bottom-left console. Every ring or coin tops it up a little and an ENERGY
-pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.06 to the multiplier. Every third pickup is a gold coin
+pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.06 to
+the multiplier. Every third pickup is a gold coin
 worth triple the base points. Every 50 coins grant Repair at 70 health or
 less, or Rapid otherwise. Boss bays release drones or darts. Pulse clears
 shots and drops up to four pickups. Bank adds half a multiplier level and

@@ -240,7 +240,7 @@ export class StageBoss extends Boss {
       case 'eclipse':
         for (const side of [-1,1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
         break;
-      case 'blizzard': if (p > 1) game.fireRocket(this.muzzle); break;
+      case 'blizzard': if (p > 2) game.fireRocket(this.muzzle); break;
       case 'furnace': game.fireOrbs(this.muzzle, 3 + p, 14, true); break;
       case 'phoenix':
         // In phase 3 every other pair of rockets is a beam instead, from each wing in turn.
