@@ -146,7 +146,7 @@ function load<T extends Entity>(obj: T, data: Data): T {
   const anim = (fields.anim ?? fields.spin) as Anim | null | undefined;
   if (anim instanceof Anim) obj.setImage(anim.frames[anim.index]);
   else if (obj instanceof Missile) obj.setImage(headingImage(IMG.missile, obj.vel));
-  else if (obj instanceof LeviathanPart) obj.pose();
+  else if (obj instanceof LeviathanPart || obj instanceof Gunship) obj.pose();
   else obj.sync();
   return obj;
 }

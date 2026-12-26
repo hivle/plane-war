@@ -12,8 +12,8 @@ export const isSpawnKind = (kind: string): kind is SpawnKind => SPAWN_KINDS.incl
 export type Plan = [number, SpawnKind][];
 
 /** The enemies of wave n and when they appear, from the table in config.ts (later loops use
- *  it again, with more in the thin waves). Each kind is spread evenly over the wave, so no stretch of it is empty and the
- *  mix is the same on every run; the exact moments vary. */
+ *  it again, with more in the thin waves). Each kind is spread evenly over the wave, so no
+ *  stretch of it is empty and the mix is the same on every run; the exact moments vary. */
 export function buildWave(n: number): Plan {
   if (n % C.BOSS_EVERY === 0) return [[2.5, 'boss']];
   const stage = Math.floor((n - 1) / C.BOSS_EVERY) % C.STAGES.length;

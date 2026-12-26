@@ -7,22 +7,16 @@ import type { GameScreen } from './game';
 import { Vec, clamp } from './gfx';
 import type { Painter } from './painter';
 
-/** What the six flying bosses share: they fly in (can't be hurt yet), have three phases
- *  separated by short invulnerable breaks, drop a pickup for every 8% of health lost
- *  (in game.ts), smoke when badly damaged and breathe waves of slow fireballs from
- *  both wings. Each kind adds its attack(). Leviathan keeps the health, phases and
- *  breaks but has its own update() and lootStep. */
+/** What every boss has: a name, three phases separated by short invulnerable breaks, and a
+ *  pickup for every 8% of health lost (in game.ts; Leviathan has its own lootStep). */
 export abstract class Boss extends Enemy {
   name: string;
   entering = true;
   ringDamage = 0;                 // damage dealt since the last HP ring dropped
-  protected angle = 0;            // sweep position; integrated so speed changes don't jump
   protected timers: Record<string, number> = {};
   protected anim: Anim;
   protected breakTimer = 0;
   protected lastPhase = 1;
-  private smokeTimer = 0;
-  private fireballTimer = C.BOSS_FIREBALLS.first;
 
   constructor(readonly key: C.BossKey, hp: number) {
     const frames = IMG.boss[key];
@@ -52,6 +46,25 @@ export abstract class Boss extends Enemy {
     const frac = this.hp / this.maxHp;
     return frac > C.BOSS.phases[0] ? 1 : frac > C.BOSS.phases[1] ? 2 : 3;
   }
+}
+
+const JEWEL = { x: 97, y: 24 };       // PHOENIX's red wing jewels, which its beam comes from
+
+/** The six flying bosses. They fly in (can't be hurt yet), swing from side to side, smoke
+ *  when badly damaged and breathe waves of slow fireballs from both wings. Each has its
+ *  own attacks. */
+export class StageBoss extends Boss {
+  declare readonly key: C.FlyerKey;
+  private angle = 0;              // sweep position; integrated so speed changes don't jump
+  private fireballTimer = C.BOSS_FIREBALLS.first;
+  private volley = 0;
+  private beams = 0;              // PHOENIX: how many times phase 3 has called for its beam or rockets
+  private still = 0;              // seconds left holding still, so a beam stays on its wing
+
+  constructor(key: C.FlyerKey, hp: number) {
+    super(key, hp);
+    this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
+  }
 
   get muzzle(): Vec {
     return this.pos.plus(0, this.rect.h / 2 - 10);
@@ -79,13 +92,7 @@ export abstract class Boss extends Enemy {
       this.breakTimer = C.BOSS.break_time;
       game.bossPhaseBreak(this);
     }
-    if (this.hp < this.maxHp / 2) {
-      this.smokeTimer -= dt;
-      if (this.smokeTimer <= 0) {
-        this.smokeTimer = 0.3;
-        game.smoke(this);
-      }
-    }
+    this.smoulder(dt, game, 0.3);
     if (this.breakTimer > 0) {
       this.breakTimer -= dt;          // holds still and doesn't attack
       return;
@@ -93,36 +100,13 @@ export abstract class Boss extends Enemy {
     this.move(dt);
     this.sync();
     for (const key of Object.keys(this.timers)) this.timers[key] -= dt;
-    this.attack(dt, game);
+    this.attack(game);
     // Every boss: a wave of slow fireballs from both wings, bigger and more often each phase.
     this.fireballTimer -= dt;
     if (this.fireballTimer <= 0) {
       this.fireballTimer = C.BOSS_FIREBALLS.every[this.phase - 1];
       game.fireFireballs(this, C.BOSS_FIREBALLS.count[this.phase - 1]);
     }
-  }
-
-  protected move(dt: number): void {
-    this.angle += C.BOSS.sweep[this.phase - 1] * dt;
-    this.pos.x = C.WIDTH / 2 + this.sweep * Math.sin(this.angle);
-  }
-
-  protected abstract attack(dt: number, game: GameScreen): void;
-}
-
-const JEWEL = { x: 97, y: 24 };       // PHOENIX's red wing jewels, which its beam comes from
-
-/** The six flying bosses: the same entry, phase breaks and spinning fireballs, each with
- *  its own attacks. */
-export class StageBoss extends Boss {
-  declare readonly key: C.FlyerKey;
-  private volley = 0;
-  private beams = 0;              // PHOENIX: how many times phase 3 has called for its beam or rockets
-  private still = 0;              // seconds left holding still, so a beam stays on its wing
-
-  constructor(key: C.FlyerKey, hp: number) {
-    super(key, hp);
-    this.timers = { main: 1.0, extra: 3.5, bay: 2.4 };
   }
 
   private port(side: number): Vec {
@@ -146,19 +130,18 @@ export class StageBoss extends Boss {
     });
   }
 
-  protected move(dt: number): void {
+  private move(dt: number): void {
     if (this.still > 0) {
       this.still -= dt;
       return;
     }
-    super.move(dt);
-    this.pos.y = C.BOSS.y + 12 * (1 - Math.cos(this.angle * 2));
-    if (this.key === 'manta' || this.key === 'phoenix') {
-      this.pos.y = C.BOSS.y + (this.key === 'phoenix' ? 32 : 24) * (1 - Math.cos(this.angle * 2));
-    }
+    this.angle += C.BOSS.sweep[this.phase - 1] * dt;
+    this.pos.x = C.WIDTH / 2 + this.sweep * Math.sin(this.angle);
+    const dip = this.key === 'phoenix' ? 32 : this.key === 'manta' ? 24 : 12;
+    this.pos.y = C.BOSS.y + dip * (1 - Math.cos(this.angle * 2));
   }
 
-  protected attack(_dt: number, game: GameScreen): void {
+  private attack(game: GameScreen): void {
     const t = this.timers, p = this.phase;
     if (t.bay <= 0) {
       const { every, darts } = C.BAYS[this.key];
@@ -214,14 +197,14 @@ export class StageBoss extends Boss {
     t.extra = 5 - p * 0.6;
     switch (this.key) {
       case 'rotor':
-        for (const side of [-1,1]) {
+        for (const side of [-1, 1]) {
           game.firePattern(this.pos.plus(side * 110, 48), 'shard', 90 + side * 12);
           if (p > 1) game.fireRocket(this.pos.plus(side * 36, 0));
         }
         break;
       case 'manta': game.fireRing(this.muzzle, 8 + 2 * p); break;
       case 'eclipse':
-        for (const side of [-1,1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
+        for (const side of [-1, 1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
         break;
       case 'blizzard': if (p > 2) game.fireRocket(this.muzzle); break;
       case 'furnace': game.fireOrbs(this.muzzle, 3 + p, 14, true); break;

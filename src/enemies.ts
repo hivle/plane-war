@@ -17,6 +17,7 @@ export class Enemy extends Entity {
   maxHp: number;
   flash = 0;                              // >0 while the white hit-flash shows
   private flashCooldown = 0;              // so constant fire flickers instead of staying white
+  private smokeTimer = 0;
   ground = false;                         // on the hull below: the plane flies over it, so they never collide
 
   constructor(image: Tex, x: number, y: number, hp: number) {
@@ -42,6 +43,15 @@ export class Enemy extends Entity {
   tickFlash(dt: number): void {
     this.flash = Math.max(0, this.flash - dt);
     this.flashCooldown = Math.max(0, this.flashCooldown - dt);
+  }
+
+  /** Below half its health, a big enemy lets out a puff of smoke `every` so many seconds. */
+  protected smoulder(dt: number, game: GameScreen, every: number): void {
+    if (this.hp >= this.maxHp / 2) return;
+    this.smokeTimer -= dt;
+    if (this.smokeTimer > 0) return;
+    this.smokeTimer = every;
+    game.smoke(this);
   }
 
   update(_dt: number, _game: GameScreen): void {}
@@ -164,7 +174,6 @@ export class Gunship extends Enemy {
   private rocketTimer = 1.2;
   private spreadTimer = 2.0;
   private fireballTimer = 3.0;
-  private smokeTimer = 0;
   private startX: number;
 
   constructor(x: number, hp: number) {
@@ -174,6 +183,11 @@ export class Gunship extends Enemy {
     this.drop = C.GUNSHIP.drop;
     this.size = 'large';
     this.startX = x;
+  }
+
+  /** The picture for what the hatch is doing now. */
+  pose(): void {
+    this.setImage(IMG.gunship[this.hatch]);
   }
 
   /** Which picture of the hatch to show: it opens just before each rocket and shuts after it. */
@@ -210,14 +224,8 @@ export class Gunship extends Enemy {
     } else {
       this.pos.y -= 120 * dt;
     }
-    this.setImage(IMG.gunship[this.hatch]);
-    if (this.hp < this.maxHp / 2) {
-      this.smokeTimer -= dt;
-      if (this.smokeTimer <= 0) {
-        this.smokeTimer = 0.4;
-        game.smoke(this);
-      }
-    }
+    this.pose();
+    this.smoulder(dt, game, 0.4);
     if (this.state === 'leave' && this.rect.bottom < 0) this.kill();
   }
 }
@@ -240,7 +248,7 @@ export class Patrol extends Enemy {
     }
     this.anim = new Anim(frames, 0.1);
     this.cooldown = C.PATROLS[kind].first;
-    this.small = C.PATROLS[kind].hp < 20;
+    this.small = C.PATROLS[kind].small;
     this.score = C.PATROLS[kind].score;
     this.rings = this.small ? 2 : 5;
     this.drop = this.small ? C.PATROL_DROP.small : C.PATROL_DROP.big;
@@ -290,7 +298,6 @@ export class Flagship extends Enemy {
   private time = 0;
   private fireTimer = 0.6;
   private volley = 0;
-  private smokeTimer = 0;
 
   /** `darts`: a Carrier that launches Darts instead of drones. */
   constructor(readonly kind: C.FlagshipKey, hp: number, private darts: boolean) {
@@ -317,13 +324,7 @@ export class Flagship extends Enemy {
       this.pos.y -= f.leave_speed * dt;
     }
     this.sync();
-    if (this.hp < this.maxHp / 2) {
-      this.smokeTimer -= dt;
-      if (this.smokeTimer <= 0) {
-        this.smokeTimer = 0.4;
-        game.smoke(this);
-      }
-    }
+    this.smoulder(dt, game, 0.4);
     if (this.state === 'leave' && this.rect.bottom < 0) this.kill();
   }
 

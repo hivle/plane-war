@@ -83,18 +83,23 @@ Every wave has its own mix of enemies, and each stage leans on something new:
 swarms, slow shots to weave through, walls of Fighters with a gap in them,
 bursts of Darts. Dreadnought, Carrier and Warlord fly regular patrols alongside
 Dart, Kite and Swift. From stage 2 on, the last wave before each boss brings a
-Carrier or a Warlord at full size that stops to fight. POWER changes the plane's appearance and firing pattern. Enemy shots only
-hit the middle of the plane, which is the same size at every power level; the
-body that touches enemies and collects pick-ups matches the airframe you see,
-and turning never changes it. Boosting drains the energy meter in
-the bottom-left console. Every ring or coin tops it up a little and an ENERGY
-pick-up fills it; on Easy it also refills by itself while Shift is up. Green rings add 0.06 to
-the multiplier. Every third pickup is a gold coin
-worth triple the base points. Every 50 coins grant Repair at 70 health or
-less, or Rapid otherwise. The bays in a boss's wings slide open to release drones or darts. Pulse clears
+Carrier or a Warlord at full size that stops to fight.
+
+POWER changes the plane's appearance and firing pattern. Enemy shots only hit the
+middle of the plane, which is the same size at every power level; the body that
+touches enemies and collects pick-ups matches the airframe you see, and turning
+never changes it.
+
+Boosting drains the energy meter in the bottom-left console. Every ring or coin
+tops it up a little and an ENERGY pick-up fills it; on Easy it also refills by
+itself while Shift is up. Green rings add 0.06 to the multiplier. Every third
+pickup is a gold coin worth triple the base points. Every 50 coins grant Repair at
+70 health or less, or Rapid otherwise.
+
+The bays in a boss's wings slide open to release drones or darts. Pulse clears
 shots and drops up to four pickups. Bank adds half a multiplier level and
-collects all rings and coins, and Salvo launches
-six missiles. See How to Play for the full roster.
+collects all rings and coins, and Salvo launches six missiles. See How to Play
+for the full roster.
 
 The original blue plane banks up to 4.5 degrees and levels out at either edge.
 Level one fires classic orange bolts. Level two mixes in fast cyan lances
@@ -121,7 +126,10 @@ the game in a new tab, the run carries on there, paused.
 ## Art, sound and music
 
 [ASSETS.md](resources/ASSETS.md) says what every file is for and how to replace one.
-[CREDITS.md](resources/CREDITS.md) lists the free (CC0) art, music and sound, and the art whose source was not recorded. The stage 1 theme (`resources/sound/stage1.ogg`, with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen straight into Desert Canyon.
+[CREDITS.md](resources/CREDITS.md) lists the free (CC0) art, music and sound, and the
+art whose source was not recorded. The stage 1 theme (`resources/sound/stage1.ogg`,
+with an `.mp3` copy for browsers that can't play `.ogg`) plays from the title screen
+straight into Desert Canyon.
 
 ## Project layout
 
@@ -129,7 +137,7 @@ the game in a new tab, the run carries on there, paused.
 index.html        # The web page the game runs in
 src/
   main.ts         # Entry point: starts Phaser, loading bar, input, the game loop
-  config.ts       # Every tuning number (speeds, hp, timers, difficulty) in one place
+  config.ts       # Tuning numbers (speeds, hp, waves, timers, difficulty) in one place
   app.ts          # The stack of screens; only the top one gets input and updates
   game.ts         # The game screen: spawning, collisions, scoring, drops
   waves.ts        # Which enemies each wave sends, and when
@@ -157,7 +165,10 @@ test/             # npm test and npm run replay: the real game code, run without
 resources/        # Images, font, music and sound effects (see resources/ASSETS.md)
 ```
 
-To rebalance the game, `src/config.ts` is the only file you need.
+To rebalance the game, start with `src/config.ts`: it holds the health, speeds,
+waves, drop chances and difficulty. The bosses' attack patterns are in
+`src/bosses.ts` and `src/leviathan.ts`, and how likely each pick-up is in
+`src/pickups.ts`.
 
 ## History
 

@@ -1,5 +1,6 @@
-/** Every tuning number and shared constant lives here, so balancing the game
- *  never means hunting through the code. */
+/** Shared constants and the numbers that balance the game: health, speeds, waves, drops and
+ *  difficulty. The bosses' attack patterns are in bosses.ts and leviathan.ts, and how likely
+ *  each pick-up is in pickups.ts. */
 
 export type RGB = readonly [number, number, number];
 
@@ -117,13 +118,13 @@ export const expectedLevel = (wave: number): number => EXPECTED_LEVEL[wave] ?? M
 // --- Score rings ----------------------------------------------------------------------
 export const COINS_PER_BONUS = 50;
 export const RING_POINTS = 10;        // per ring (triple for coins), times the multiplier
-export const RING_MULT_STEP = 0.06;  // multiplier gained per ring
+export const RING_MULT_STEP = 0.06;   // multiplier gained per ring
 export const RING_ENERGY = 3;         // boost energy per ring or coin (the only refill besides ENERGY pick-ups, except on Easy)
 export const MAX_MULTIPLIER = 5.0;
 export const MULT_HOLD = 3.0;         // seconds without a ring before the multiplier starts to fall
 export const MULT_DECAY = 0.25;       // per second, down to x1.0
 export const RING_MAGNET = 90;        // px; doubled while boosting
-export const MAX_RINGS = 24;         // beyond this, rings pay out instantly
+export const MAX_RINGS = 24;          // beyond this, rings pay out instantly
 
 // --- Enemies ---------------------------------------------------------------------
 // hp, speed (px/s), score, rings dropped, power-up drop chance
@@ -234,14 +235,15 @@ export const BAYS: Record<FlyerKey, Bay> = {
 // 0.2 s after it. The drone or Dart slides out of the open bay in the last 0.3 s.
 export const BAY_DOORS = { warn: 1.0, move: 0.6, hold: 0.2, slide: 0.3, slide_px: 10 };
 
+// `small` ones die when they ram the plane, drop less and burst rather than blow up.
 // `first`: seconds from entering the screen to the first shot.
 export const PATROLS = {
-  dreadnought: { hp: 38, score: 900, speed: 86, first: 0.8 },
-  carrier: { hp: 32, score: 850, speed: 92, first: 0.7 },
-  warlord: { hp: 36, score: 900, speed: 98, first: 0.7 },
-  dart: { hp: 7, score: 160, speed: 240, first: 0.35, cross: 3.1 },    // seconds from one side to the other
-  kite: { hp: 16, score: 280, speed: 145, first: 0.5 },
-  swift: { hp: 8, score: 200, speed: 210, first: 0.45 },
+  dreadnought: { small: false, hp: 38, score: 900, speed: 86, first: 0.8 },
+  carrier: { small: false, hp: 32, score: 850, speed: 92, first: 0.7 },
+  warlord: { small: false, hp: 36, score: 900, speed: 98, first: 0.7 },
+  dart: { small: true, hp: 7, score: 160, speed: 240, first: 0.35, cross: 3.1 },    // seconds from one side to the other
+  kite: { small: true, hp: 16, score: 280, speed: 145, first: 0.5 },
+  swift: { small: true, hp: 8, score: 200, speed: 210, first: 0.45 },
 };
 export type PatrolKey = keyof typeof PATROLS;
 export const PATROL_DROP = { small: 0.04, big: 0.3 };

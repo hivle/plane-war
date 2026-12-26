@@ -210,8 +210,6 @@ export class Leviathan extends Boss {
     this.timers = { main: 0.4, extra: 2.0, beam: 1.2, shut: L.shutters_open };
   }
 
-  protected attack(): void {}        // the fight is in update(), not in the flying bosses' rhythm
-
   /** The core's patterns. With the plane `close`, only what leaves from the side ports. */
   private volleys(game: GameScreen, close: boolean): void {
     const t = this.timers, p = this.phase;
@@ -266,7 +264,6 @@ export class LeviathanPart extends Enemy {
   private aim = 90;                 // where a turret points, in degrees (90 = down)
   private volley = 0;
   private spiral = 0;               // steps left of a dome's spiral
-  private smokeTimer = 0;
 
   constructor(readonly index: number, scale: number, bow = 0) {
     const gun = GUNS[index];
@@ -302,13 +299,7 @@ export class LeviathanPart extends Enemy {
       const want = game.player.pos.minus(this.pos).angle();
       this.aim += clamp(turnTo(want, this.aim), -150 * dt, 150 * dt);
     }
-    if (this.hp < this.maxHp / 2 && !this.invulnerable) {
-      this.smokeTimer -= dt;
-      if (this.smokeTimer <= 0) {
-        this.smokeTimer = 0.45;
-        game.smoke(this);
-      }
-    }
+    if (!this.invulnerable) this.smoulder(dt, game, 0.45);
     this.busy = Math.max(0, this.busy - dt);
     if (!ship.moving) this.act(dt * ship.tempo, game);
     this.pose();
