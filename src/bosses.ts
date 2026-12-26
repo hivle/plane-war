@@ -175,7 +175,7 @@ export class StageBoss extends Boss {
           // Alternate the open lane between left, centre and right.
           const gap = [2, 5, 8, 5][n % 4];
           game.fireWall(this.pos.y + 34, (lane) => Math.abs(lane - gap) <= 1);
-          t.main = 2.25 - p * 0.22;
+          t.main = 2.6 - p * 0.22;
           break;
         }
         case 'furnace':
@@ -216,7 +216,7 @@ export class StageBoss extends Boss {
         else for (const side of [-1, 1]) game.firePattern(this.muzzle, 'blade', 90 + side * 27, -side);
         break;
       case 'blizzard': if (p > 2) game.fireRocket(this.muzzle); break;
-      case 'furnace': game.fireOrbs(this.muzzle, 3 + p, 14, true); break;
+      case 'furnace': game.fireOrbs(this.muzzle, 4 + p, 14, true); break;
       case 'phoenix':
         // In phase 3 every other pair of rockets is a beam instead, from each wing in turn.
         if (p === 3 && this.beams++ % 2 === 0) {

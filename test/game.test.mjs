@@ -740,7 +740,7 @@ test('FURNACE fires a fan of orbs at the plane, one more in each phase', () => {
       return fans.length > before;
     }), 'no fan');
   }
-  assert.deepEqual(fans, [[4, true], [5, true], [6, true]]);
+  assert.deepEqual(fans, [[5, true], [6, true], [7, true]]);
 });
 
 test('a missile turns toward an enemy at its side', () => {
