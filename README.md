@@ -50,8 +50,9 @@ focus. There are no touch controls yet, so it needs a keyboard to fly.
 With autoplay on, the computer flies and you watch. Press any key that flies the
 plane to take over at once; `X` or `B` still drops a bomb by hand. Turn it on with
 `Q`, in the pause menu, or on the Difficulty screen to start a run with it. It
-plays by your rules and only reacts to what is on the screen, so it can lose:
-it usually gets through all seven stages on Normal, and seldom on Hard.
+plays by your rules and only reacts to what is on the screen, but it does so well:
+it gets through all seven stages on Easy, Normal and Hard. After that every loop is
+harder, so one day it will go down.
 
 A run in which it has flown can't enter the high-score table or unlock stages,
 even if you fly the rest yourself; the top right corner then says "SCORE NOT

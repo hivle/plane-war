@@ -1450,16 +1450,17 @@ function quietGame() {
 const slow = (x, y, vy = 0) => new EnemyShot(new Vec(x, y), new Vec(0, vy), 10);
 const crowd = ({ pos }) => [[-70, -60], [70, -60], [0, -90], [-80, 20], [80, 20]].map(([x, y]) => slow(pos.x + x, pos.y + y));
 
-test('the autopilot bombs when it is hurt and crowded, and only then', () => {
-  for (const [health, crowded, expected] of [[30, true, 1], [100, true, 0], [30, false, 0]]) {
+test('the autopilot bombs when it is crowded and hurt or has bombs to spare, and only then', () => {
+  const full = C.MAX_BOMBS;
+  for (const [health, bombs, crowded, expected] of [[30, 2, true, 1], [100, 2, true, 0], [100, full, true, 1], [30, full, false, 0]]) {
     const game = quietGame(), { player } = game;
-    Object.assign(player, { health, bombs: 2 });
+    Object.assign(player, { health, bombs });
     if (crowded) game.shots = crowd(player);
     for (let n = 0; n < 60; n++) {
       if (n === 45) game.hitPlayer(1);
       watch(game, 1 / 60);
     }
-    assert.equal(2 - player.bombs, expected, `${health} health, ${crowded ? 'crowded' : 'alone'}`);
+    assert.equal(bombs - player.bombs, expected, `${health} health, ${bombs} bombs, ${crowded ? 'crowded' : 'alone'}`);
   }
 });
 
@@ -1514,7 +1515,7 @@ test("the autopilot sees the circle of Leviathan's heat, even in a crowd", () =>
   assert.ok([...pilot.halfW].slice(0, pilot.count).includes(range));
 });
 
-test('the autopilot has human limits: it thinks now and then, sees late and misjudges', () => {
+test('the autopilot thinks now and then, and takes a moment to see something new', () => {
   const game = quietGame(), { pilot } = game, { think } = Object.getPrototypeOf(pilot);
   let thoughts = 0;
   pilot.think = (screen) => {
@@ -1522,26 +1523,35 @@ test('the autopilot has human limits: it thinks now and then, sees late and misj
     return think.call(pilot, screen);
   };
   watch(game, 4);
-  assert.ok(thoughts <= 21, `${thoughts} thoughts in 4 s`);
+  assert.ok(thoughts <= 41, `${thoughts} thoughts in 4 s`);
   game.shots = Array.from({ length: 40 }, (_, i) => slow(20 + i * 10, 450));
-  watch(game, 0.35);
+  watch(game, 0.14);
   assert.equal(pilot.count, 0);
-  watch(game, 0.6);
-  assert.ok(pilot.count > 0 && pilot.count <= 4);
-  const off = game.shots.map((shot) => Math.abs(pilot.sights.get(shot).offX));
-  assert.ok(Math.max(...off) > 20 && Math.max(...off) < 45);
+  watch(game, 0.4);
+  assert.equal(pilot.count, 40);
+});
+
+test('the autopilot never lets itself be driven up among the guns', () => {
+  const highest = [4, 5].map((stage) => {
+    seed(7);
+    const game = autoGame(stage, 'hard'), { player } = game;
+    let top = C.HEIGHT;
+    watch(game, 120, () => {
+      player.health = C.PLAYER_HEALTH;
+      top = Math.min(top, player.pos.y);
+      return false;
+    });
+    return Math.round(top);
+  });
+  assert.ok(Math.min(...highest) > 285, `it got up to ${highest}`);
 });
 
 test('the autopilot spends energy to get out when flying is too slow', () => {
-  const game = autoGame(6), { player } = game;
-  let escapes = 0;
-  jumpTo(game, 35);
-  watch(game, 90, () => {
-    player.health = C.PLAYER_HEALTH;
-    if (player.boosting && game.pilot.evading) escapes++;
-    return false;
-  });
-  assert.ok(escapes > 0);
+  for (const [half, expected] of [[130, true], [50, false]]) {              // a wide row of shots, and a narrow one
+    const game = quietGame(), { player } = game, { x, y } = player.pos;
+    for (let off = -half; off <= half; off += 20) game.shots.push(slow(x + off, y - 130, 330));
+    assert.equal(watch(game, 0.8, () => player.boosting && game.pilot.evading), expected, `${half} px to each side`);
+  }
 });
 
 test('the line about the autopilot fades while the plane is over it', () => {
@@ -1595,18 +1605,25 @@ function trueSize(player) {
   });
 }
 
-test('the autopilot clears stage 1 on Normal, and nearly always beats Rampart and Leviathan', () => {
-  const survives = (stage, from, to, n) => {
-    seed(100 + n);
-    const game = autoGame(stage);
+for (const [difficulty, seeds] of [['hard', [1, 2, 3]], ['normal', [1]], ['easy', [1]]]) {
+  test(`the autopilot beats the whole game on ${difficulty}`, () => {
+    const wins = seeds.filter((n) => {
+      seed(100 + n);
+      const game = autoGame(0, difficulty);
+      trueSize(game.player);
+      return watch(game, 1800, () => game.wave > C.STAGES.length * C.BOSS_EVERY);
+    });
+    assert.deepEqual(wins, seeds);
+  });
+}
+
+test('the autopilot can start on any stage on Hard and beat its boss', () => {
+  C.STAGES.forEach((_, stage) => {
+    seed(200 + stage);
+    const game = autoGame(stage, 'hard');
     trueSize(game.player);
-    if (from) jumpTo(game, from);
-    return watch(game, 480, () => game.wave > to);
-  };
-  const wins = (stage, from, to) => [1, 2, 3, 4, 5].filter((n) => survives(stage, from, to, n)).length;
-  assert.ok(wins(0, 0, 5) >= 4, 'stage 1');
-  assert.ok(wins(3, 18, 18) >= 4, 'Rampart');
-  assert.ok(wins(6, 35, 35) >= 3, 'Leviathan');
+    assert.ok(watch(game, 600, () => game.wave > (stage + 1) * C.BOSS_EVERY), `stage ${stage + 1}`);
+  });
 });
 
 test('the autopilot flies every stage, on every difficulty and on loop 2, without errors', () => {

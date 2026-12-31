@@ -3,10 +3,10 @@
  *  how they have moved, the warnings (a beam's thin line, Rampart's dark ports, the circle
  *  around Leviathan's core) and how each kind of shot flies. What comes next it can't know.
  *
- *  Five times a second it thinks: it notes where everything is, picks something worth flying to
+ *  Ten times a second it thinks: it notes where everything is, picks something worth flying to
  *  and checks the way there for the next second. If that way is clear it just goes. If not, it
  *  tries out a few hundred short manoeuvres (one turn, then another) and takes the safest.
- *  It is only human, though: see REACT, ATTENTION and MISJUDGE. */
+ *  It is quick and never tires, and that is enough to beat the game on any difficulty. */
 import type { PowerKind } from './assets';
 import { Boss } from './bosses';
 import * as C from './config';
@@ -19,22 +19,21 @@ import type { Player } from './player';
 import { Rampart } from './rampart';
 import { type EnemyShot, Fireball, PatternShot, Rocket } from './shots';
 
-const THINK = 0.2;                  // seconds between thoughts
+const THINK = 0.1;                  // seconds between thoughts
+const REACT = 0.15;                 // seconds before it acts on something new, like a quick human
 const STEP = 0.06, STEPS = 20;      // it looks this many steps of this many seconds ahead
-// Its eyes are no better than yours: it is slow to notice something new, can't follow more than
-// a few things at once and misjudges how close each will come.
-const REACT = 0.5;                  // seconds before it acts on something new
-const ATTENTION = 4;                // it follows this many threats, the nearest ones
-const MISJUDGE = 33;                // px it can be off by
+const ROOM = 100;                   // threats it can keep in mind: about twice as many as ever come near
 const NEAR = 230;                   // px: what doesn't come this close in that time is no threat
 const AWAY = 1e5;                   // where a threat is put while it can't hurt
 
+const TOP = 300;                    // it flies no higher: this close to a gun there is no time to dodge
 const HOME_Y = 578;                 // where it likes to fly: far from the guns, with room to back off
-const REST_X = 80, REST_Y = 24;     // with nothing to do it wanders this far from there...
+const REST_X = 80, REST_Y = 45;     // with nothing to do it wanders up to this far from there...
 const REST = 2.4;                   // ...and stays about this many seconds in each spot
 const EDGE = 12;                    // px it keeps from the sides if it can
-const ARRIVED = 6;                  // close enough: it lets go of the key
-const SLACK_X = 20, SLACK_Y = 44;   // how far off it lets itself get before it moves again
+const ROAM = 0.25;                  // under a target it wanders too, but only this much of its width to the side
+const ARRIVED = 2;                  // close enough: it lets go of the key
+const SLACK_X = 26, SLACK_Y = 26;   // how far off it lets itself get before it moves again
 
 const HIT = 60;                     // what flying into something costs in a plan...
 const BRUSH = 5, MARGIN = 13;       // ...and passing within MARGIN px of it
@@ -44,8 +43,8 @@ const TURN = 1.6, REVERSE = 3.2;    // cost of changing course, and of turning r
 const BOOST = 2.5;                  // cost of spending energy
 const HURRY = 120;                  // px: farther than this it boosts to a pick-up or to a gap, with energy to spare
 
-// It drops a bomb when it is in real trouble: hurt, just hit again or about to be, and with this
-// many threats this near (px).
+// It drops a bomb when it is in real trouble: just hit or about to be, with this many threats this
+// near (px), and with little health. If it holds as many as it can, it doesn't wait for that.
 const LOW_HEALTH = 60, CROWD = 3, CLOSE = 170;
 
 // The eight ways to fly and staying put (0), as steps on the two axes.
@@ -54,7 +53,7 @@ const FIRST_LEGS = [2, 4, 7];       // steps the first part of a manoeuvre lasts
 const SECOND_LEG = 4;
 
 /** What it remembers of something it has seen. */
-interface Sight { since: number; x: number; y: number; vx: number; vy: number; turn: number; offX: number; offY: number; }
+interface Sight { since: number; x: number; y: number; vx: number; vy: number; turn: number; }
 
 /** Seconds' worth of its speed that a shot of this kind flies in `t` seconds from `age` on. */
 function flown(kind: C.Hazard, age: number, t: number): number {
@@ -79,8 +78,8 @@ export class Autopilot {
   private goalY = HOME_Y;
   private slack = SLACK_X;
   private hurry = false;            // it is worth some energy to be there soon
-  private restX = C.WIDTH / 2;      // where it waits when there is nothing to do
-  private restY = HOME_Y;
+  private restX = 0;                // -1 to 1: where it is on its wander
+  private restY = 0;
   private restUntil = 0;
   private gapX = 0;                 // the way through Rampart's wall, for as long as it matters
   private gapUntil = 0;
@@ -94,12 +93,12 @@ export class Autopilot {
 
   // Threats: the place of each at every step ahead, half its size (with the plane's) and how bad it is.
   private count = 0;
-  private atX = new Float32Array(ATTENTION * STEPS);
-  private atY = new Float32Array(ATTENTION * STEPS);
-  private halfW = new Float32Array(ATTENTION);
-  private halfH = new Float32Array(ATTENTION);
-  private harm = new Float32Array(ATTENTION);
-  private far = new Float32Array(ATTENTION);
+  private atX = new Float32Array(ROOM * STEPS);
+  private atY = new Float32Array(ROOM * STEPS);
+  private halfW = new Float32Array(ROOM);
+  private halfH = new Float32Array(ROOM);
+  private harm = new Float32Array(ROOM);
+  private far = new Float32Array(ROOM);
   private dice = 1;
 
   // The plane in a plan, and how far it may go.
@@ -125,15 +124,16 @@ export class Autopilot {
       if (since >= this.turnAfter) this.way = since < this.turnAfter + SECOND_LEG * STEP ? this.next : 0;
     }
     if (!this.evading) this.way = this.course(game.player.pos.x, game.player.pos.y, this.way);
-    this.hold();
+    this.hold(game.player.pos.y);
     return bomb;
   }
 
-  private hold(): void {
+  /** Press the keys for where it is going. It never pushes up past the top of its room. */
+  private hold(y: number): void {
     const [dx, dy] = WAYS[this.way], { keys } = this;
     keys.clear();
     if (dx) keys.add(dx < 0 ? 'KeyA' : 'KeyD');
-    if (dy) keys.add(dy < 0 ? 'KeyW' : 'KeyS');
+    if (dy > 0 || (dy && y > this.top)) keys.add(dy < 0 ? 'KeyW' : 'KeyS');
     if (this.boost && this.way) keys.add('ShiftLeft');
   }
 
@@ -141,8 +141,8 @@ export class Autopilot {
     const p = game.player;
     this.side = p.rect.w / 2;
     this.bottom = C.HEIGHT - p.rect.h / 2 - 4;
-    // Nothing gets past the front of Rampart, and there is little reason to fly up among the enemies.
-    this.top = game.boss instanceof Rampart ? Math.max(220, game.boss.middle + C.RAMPART.front + p.rect.h / 2 + 24) : 220;
+    // Nothing gets past the front of Rampart.
+    this.top = game.boss instanceof Rampart ? Math.max(TOP, game.boss.middle + C.RAMPART.front + p.rect.h / 2 + 24) : TOP;
     this.safeUntil = Math.floor(Math.max(p.invuln, p.shield) / STEP) - 1;
     this.watch(game);
     this.chooseGoal(game);
@@ -165,8 +165,8 @@ export class Autopilot {
     for (const enemy of game.enemies) {
       const sight = this.see(enemy);
       if (this.clock - sight.since < REACT || enemy.ground || enemy.rect.bottom < 0 || enemy.size === 'boss' && enemy instanceof Rampart) continue;
-      this.add(p, (enemy.rect.w + p.rect.w) / 2 - 9, (enemy.rect.h + p.rect.h) / 2 - 9, C.CONTACT_DAMAGE / C.ORB_DAMAGE,
-        (t) => enemy.pos.x + sight.offX + sight.vx * t, (t) => enemy.pos.y + sight.vy * t);
+      this.add(p, (enemy.rect.w + p.rect.w) / 2 - 4, (enemy.rect.h + p.rect.h) / 2 - 4, C.CONTACT_DAMAGE / C.ORB_DAMAGE,
+        (t) => enemy.pos.x + sight.vx * t, (t) => enemy.pos.y + sight.vy * t);
     }
     const { boss } = game;
     if (boss instanceof Leviathan && boss.heat > 0) {
@@ -179,7 +179,7 @@ export class Autopilot {
     const { x, y } = thing.pos;
     let sight = this.sights.get(thing);
     if (!sight) {
-      this.sights.set(thing, sight = { since: this.clock, x, y, vx: 0, vy: 0, turn: 0, offX: this.misjudge(), offY: this.misjudge() });
+      this.sights.set(thing, sight = { since: this.clock, x, y, vx: 0, vy: 0, turn: 0 });
       return sight;
     }
     const vx = (x - sight.x) / this.lapse, vy = (y - sight.y) / this.lapse;
@@ -202,13 +202,8 @@ export class Autopilot {
     return this.dice / 2147483647;
   }
 
-  /** How far off its idea of a threat is, one way or the other. */
-  private misjudge(): number {
-    return (this.roll() * 2 - 1) * MISJUDGE;
-  }
-
   private addShot(p: Player, shot: EnemyShot, sight: Sight, core: number): void {
-    const { vel, rect } = shot, pos = shot.pos.plus(sight.offX, sight.offY), age = this.clock - sight.since;
+    const { vel, rect, pos } = shot, age = this.clock - sight.since;
     const size = shot instanceof Fireball ? C.FIREBALL.core / 2 : Math.min(rect.w, rect.h) * (shot instanceof Rocket ? 0.45 : 0.35);
     const half = core + size, harm = shot.damage / C.ORB_DAMAGE;
     if (shot instanceof PatternShot && shot.kind !== 'blade') {
@@ -239,24 +234,21 @@ export class Autopilot {
 
   /** One more threat, unless it stays well away. */
   private add(p: Player, halfW: number, halfH: number, harm: number, x: (t: number) => number, y: (t: number) => number): void {
-    const far = Math.hypot(x(0) - p.pos.x, y(0) - p.pos.y);
-    let n = this.count, near = false;
-    if (n === ATTENTION) {                        // its hands are full: it forgets the farthest one
-      n = this.far.indexOf(Math.max(...this.far));
-      if (this.far[n] <= far) return;
-    }
+    const n = this.count;
+    if (n === ROOM) return;
+    let near = false;
     for (let k = 0; k < STEPS; k++) {
       const t = (k + 1) * STEP, ax = x(t), ay = y(t);
       this.atX[n * STEPS + k] = ax;
       this.atY[n * STEPS + k] = ay;
       near ||= Math.abs(ax - p.pos.x) < NEAR + halfW && Math.abs(ay - p.pos.y) < NEAR + halfH;
     }
-    if (!near && n === this.count) return;
+    if (!near) return;
     this.halfW[n] = halfW;
     this.halfH[n] = halfH;
     this.harm[n] = harm;
-    this.far[n] = far;
-    if (n === this.count) this.count++;
+    this.far[n] = Math.hypot(x(0) - p.pos.x, y(0) - p.pos.y);
+    this.count++;
   }
 
   // ------------------------------------------------------- where to go ---
@@ -281,20 +273,18 @@ export class Autopilot {
     for (const unit of game.powerups) this.offerPowerUp(p, unit, offer);
     for (const ring of game.rings) this.offerRing(ring, offer);
     for (const enemy of game.enemies) this.offerEnemy(p, enemy, offer);
+    this.wander();
     if (found) this.aimFor(found, x, y, slack);
-    else this.rest();
+    else this.aimFor(null, C.WIDTH / 2 + this.restX * REST_X, HOME_Y + this.restY * REST_Y, SLACK_X);
     this.hurry = (found as unknown) instanceof PowerUp;
   }
 
-  /** Nothing to do: wander a little instead of hanging still. */
-  private rest(): void {
-    if (this.clock >= this.restUntil) {
-      const side = this.restX > C.WIDTH / 2 ? -1 : 1;
-      this.restX = C.WIDTH / 2 + side * REST_X * (0.5 + this.roll() / 2);
-      this.restY = HOME_Y + REST_Y * (this.roll() * 2 - 1);
-      this.restUntil = this.clock + REST * (0.75 + this.roll() / 2);
-    }
-    this.aimFor(null, this.restX, this.restY, SLACK_X);
+  /** Never hang still: every few seconds it picks another spot, to the other side. */
+  private wander(): void {
+    if (this.clock < this.restUntil) return;
+    this.restX = (this.restX > 0 ? -1 : 1) * (0.5 + this.roll() / 2);
+    this.restY = (this.restY > 0 ? -1 : 1) * (0.5 + this.roll() / 2);
+    this.restUntil = this.clock + REST * (0.75 + this.roll() / 2);
   }
 
   private aimFor(target: object | null, x: number, y: number, slack: number): void {
@@ -337,7 +327,8 @@ export class Autopilot {
     let worth = enemy.size === 'large' ? 2.4 : enemy.size === 'boss' ? 2 : enemy.small ? 1.1 : 1.6;
     if (enemy.drop >= 1) worth = 3;
     if (enemy.invulnerable) worth = 0.15;
-    offer(enemy, worth * (0.6 + 0.6 * clamp(pos.y, 0, 400) / 400), x, HOME_Y, Math.max(SLACK_X, rect.w * 0.3));
+    const roam = Math.max(0, rect.w * ROAM - SLACK_X);                    // it needn't stay under the middle of a big one
+    offer(enemy, worth * (0.6 + 0.6 * clamp(pos.y, 0, 400) / 400), x + this.restX * roam, HOME_Y + this.restY * REST_Y, SLACK_X);
   }
 
   // --------------------------------------------------------- how to get there ---
@@ -374,7 +365,7 @@ export class Autopilot {
 
   /** Time for a bomb? `cost` is that of the best way out. */
   private inTrouble(p: Player, cost: number): boolean {
-    if (p.bombs <= 0 || p.shield > 0 || p.health > LOW_HEALTH) return false;
+    if (p.bombs <= 0 || p.shield > 0 || (p.health > LOW_HEALTH && p.bombs < C.MAX_BOMBS)) return false;
     let near = 0;
     for (let n = 0; n < this.count; n++) if (this.far[n] < CLOSE) near++;
     return near >= CROWD && (cost > HIT / 2 || this.clock - this.lastHit < 0.5);
