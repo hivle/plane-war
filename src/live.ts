@@ -7,7 +7,7 @@
  *
  *  A snapshot is plain JSON:
  *      {"v": 4, "screen": "menu" | "playing" | "paused" | "gameover",
- *       "run": {difficulty, startStage, game: {score, wave, timers...}, plan, banner,
+ *       "run": {difficulty, startStage, autoplay: {on, used, chosen}, game: {score, wave, timers...}, plan, banner,
  *               shockwave, player: {...},
  *               enemies / bullets / missiles / shots / rings / powerups / hulks:
  *                   [{type, ...the object's own numbers}]}}
@@ -177,6 +177,7 @@ function dumpRun(game: GameScreen): Data {
   const run: Data = {
     difficulty: game.difficulty,
     startStage: game.startStage,
+    autoplay: { on: game.autoplay, used: game.autoplayed, chosen: game.startAuto },
     game: Object.fromEntries(GAME_FIELDS.map((name) => [name, g[name]])),
     plan: g.plan,
     banner: g.banner,
@@ -200,6 +201,10 @@ function dumpRun(game: GameScreen): Data {
 function loadRun(app: App, run: Data): GameScreen {
   const game = new GameScreen(app, run.difficulty as Difficulty, Math.trunc(Number(run.startStage)) || 0);
   const g = game as unknown as Fields;
+  const auto = (run.autoplay ?? {}) as Data;            // (a run saved before there was autoplay has none)
+  game.autoplay = auto.on === true;
+  game.autoplayed = auto.used === true;
+  game.startAuto = auto.chosen === true;
   const saved = run.game as Fields;
   for (const name of GAME_FIELDS) {
     const value = saved[name];

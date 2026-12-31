@@ -2,6 +2,7 @@
 import { type App, Screen } from './app';
 import * as assets from './assets';
 import { IMG, POWER_KINDS, type PowerKind } from './assets';
+import { Autopilot } from './autopilot';
 import { Boss, StageBoss } from './bosses';
 import * as C from './config';
 import { Effect, Particles } from './effects';
@@ -17,12 +18,13 @@ import { Rampart, RampartWreck } from './rampart';
 import { GameOver, PauseMenu } from './screens';
 import { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, type Swirl } from './shots';
 import * as site from './site';
-import type { GameEvent } from './ui';
+import { type GameEvent, NAV_DOWN, NAV_LEFT, NAV_RIGHT, NAV_UP } from './ui';
 import { type Hulk, ShipGun, Warship } from './warship';
 import { type Plan, type SpawnKind, bossOf, buildWave } from './waves';
 
 const SCREEN = new Rect(0, 0, C.WIDTH, C.HEIGHT);
 const CX = C.WIDTH / 2, CY = C.HEIGHT / 2;
+const FLY_KEYS = [...NAV_UP, ...NAV_DOWN, ...NAV_LEFT, ...NAV_RIGHT];      // (the menus use the same ones)
 
 interface Banner { title: string; sub: string; color: C.RGB; left: number; }
 interface Popup { text: string; color: C.RGB; x: number; y: number; left: number; }
@@ -37,8 +39,8 @@ export class GameScreen extends Screen {
   enemies: Enemy[] = [];
   shots: EnemyShot[] = [];          // enemy orbs, fireballs and rockets
   private turn: { enemy: Enemy; from: Vec; dt: number } | null = null;     // who is moving and firing now, and where it was
-  private rings: Ring[] = [];
-  private powerups: PowerUp[] = [];
+  rings: Ring[] = [];
+  powerups: PowerUp[] = [];
   private hulks: Hulk[] = [];               // a boss made of parts, going down
   private effects: Effect[] = [];
   private particles = new Particles();
@@ -83,7 +85,11 @@ export class GameScreen extends Screen {
 
   hudFade = new HudFade();                  // the console fades while the plane is over it
 
-  constructor(app: App, difficulty: C.Difficulty, readonly startStage = 0) {
+  private pilot: Autopilot | null = null;   // flies the plane while autoplay is on
+  autoplayed = false;                       // it has flown in this run: no high score, no stage unlocked
+
+  /** `startAuto`: autoplay was chosen for this run on the difficulty screen. */
+  constructor(app: App, difficulty: C.Difficulty, readonly startStage = 0, public startAuto = false) {
     super(app);
     this.difficulty = difficulty in C.DIFFICULTIES ? difficulty : 'normal';
     this.mods = C.DIFFICULTIES[this.difficulty];
@@ -92,7 +98,22 @@ export class GameScreen extends Screen {
     // Starting on a later stage: begin at its first wave with the gun you'd have by then.
     this.wave = startStage * C.BOSS_EVERY;
     this.player.weapon = C.expectedLevel(this.wave + 1);
+    this.autoplay = startAuto;
     this.nextWave();
+  }
+
+  /** The computer flies the plane. The player can take over at any moment by moving. */
+  get autoplay(): boolean {
+    return this.pilot !== null;
+  }
+
+  set autoplay(on: boolean) {
+    if (on !== this.autoplay) this.pilot = on ? new Autopilot() : null;
+  }
+
+  /** Should the next try start on autoplay? Only if that was the choice and it is still on. */
+  get autoAgain(): boolean {
+    return this.startAuto && this.autoplay;
   }
 
   // ---------------------------------------------------------- screen hooks ---
@@ -114,6 +135,10 @@ export class GameScreen extends Screen {
     if (ev.type !== 'key' || this.deadTimer !== null) return;
     if (ev.code === 'KeyP' || ev.code === 'Escape') this.pause();
     else if (ev.code === 'KeyX' || ev.code === 'KeyB') this.bomb();
+    else if (ev.code === 'KeyQ') {
+      this.autoplay = !this.autoplay;
+      assets.play('menu_select');
+    } else if (this.autoplay && FLY_KEYS.includes(ev.code)) this.autoplay = false;     // a key already held sends nothing new
   }
 
   get accuracy(): number {
@@ -649,7 +674,8 @@ export class GameScreen extends Screen {
     assets.play('explode_big');
   }
 
-  /** The boss goes up in a chain of blasts. If it was the stage's own, the next one is unlocked. */
+  /** The boss goes up in a chain of blasts. If it was the stage's own, the next one is
+   *  unlocked, but not for the autopilot. */
   private bossDown(pos: Vec): void {
     for (let i = 0; i < 9; i++) {
       this.effects.push(new Effect(IMG.explosion, pos.x + rand(-50, 50), pos.y + rand(-90, 90), 0.04, i * 0.15));
@@ -664,8 +690,8 @@ export class GameScreen extends Screen {
     this.boss = null;
     assets.play('explode_big');
     this.app.playMusic(C.STAGES[this.stage].music);
-    if (!this.bossWave) return;
-    // Beating a stage's boss unlocks the next stage on the stage-select screen.
+    if (!this.bossWave || this.autoplayed) return;
+    // Beating a stage's boss yourself unlocks the next stage on the stage-select screen.
     const settings = this.app.settings;
     settings.unlocked_stage = Math.max(settings.unlocked_stage, Math.min(C.STAGES.length, this.stage + 2));
     this.app.save();
@@ -932,6 +958,11 @@ export class GameScreen extends Screen {
     this.popups.push({ text, color, x, y, left: 0.8 });
   }
 
+  /** The best score there is, for the screen: this run's counts too, unless it was on autoplay. */
+  get best(): number {
+    return Math.max(this.autoplayed ? 0 : this.score, this.app.scores[0]?.score ?? 0);
+  }
+
   // -------------------------------------------------------------- update ---
   update(dt: number): void {
     if (this.hitstop > 0) {                   // freeze-frame on big hits
@@ -942,7 +973,7 @@ export class GameScreen extends Screen {
     const playing = this.deadTimer === null;
     if (playing) {
       this.timeAlive += dt;
-      p.update(dt, this.app.keys);
+      p.update(dt, this.pilot ? this.steer(this.pilot, dt) : this.app.keys);
       this.firePlayer(dt);
       if (p.boosting) this.particles.burst(p.pos.x, p.pos.y + 26, C.CYAN, 1, 40, 0.25, 2);
     } else {
@@ -1011,6 +1042,13 @@ export class GameScreen extends Screen {
       this.milestone = Math.floor(this.score / site.MILESTONE);
       site.progress(this, `Passed ${this.milestone * site.MILESTONE} points`, true);
     }
+  }
+
+  /** Let the autopilot fly this frame. Returns the keys it holds. */
+  private steer(pilot: Autopilot, dt: number): Set<string> {
+    this.autoplayed = true;
+    if (pilot.update(dt, this) && this.player.bombs > 0) this.bomb();
+    return pilot.keys;
   }
 
   // ---------------------------------------------------------------- draw ---

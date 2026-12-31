@@ -159,6 +159,11 @@ export class Rampart extends Warship {
     }
   }
 
+  /** While the ports are lit: x of the middle of the dark ones, the way through. */
+  get wayThrough(): number | null {
+    return this.wall > 0 ? laneX(this.gap + (R.gap - 1) / 2) : null;
+  }
+
   private isOpen(lane: number): boolean {
     return lane >= this.gap && lane < this.gap + R.gap;
   }

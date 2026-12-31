@@ -20,7 +20,7 @@ function state(g: GameScreen): string {
   const p = g.player;
   const boss = g.boss && g.boss.alive ? `, fighting ${g.boss.name} (${Math.max(0, Math.round(100 * g.boss.hp / g.boss.maxHp))}% hp left)` : '';
   return `${g.difficulty} difficulty, ${g.stageLabel} ${C.STAGES[g.stage].name}${g.loop ? ` (loop ${g.loop + 1})` : ''}, `
-    + `score ${g.score}, health ${p.health}/${C.PLAYER_HEALTH}, power ${p.weapon}/${C.MAX_WEAPON_LEVEL}, bombs ${p.bombs}${boss}`;
+    + `score ${g.score}, health ${p.health}/${C.PLAYER_HEALTH}, power ${p.weapon}/${C.MAX_WEAPON_LEVEL}, bombs ${p.bombs}${boss}${g.autoplay ? ', on autoplay (the computer is flying)' : ''}`;
 }
 
 function facts(g: GameScreen): Record<string, unknown> {
@@ -31,7 +31,7 @@ export function start(g: GameScreen): void {
   lastTold = -Infinity;
   const where = g.startStage ? ` from stage ${g.startStage + 1}` : '';
   tellSite('start', { difficulty: g.difficulty, startStage: g.startStage + 1, ...facts(g),
-    text: `Started a new run on ${g.difficulty}${where}` });
+    text: `Started a new run on ${g.difficulty}${where}${g.autoplay ? ', on autoplay' : ''}` });
 }
 
 /** A notable moment. `small` ones (hits, milestones) are dropped if anything was told less than a second ago. */
@@ -42,7 +42,7 @@ export function progress(g: GameScreen, text: string, small = false): void {
 }
 
 export function over(g: GameScreen, quit = false): void {
-  const best = Math.max(g.score, g.app.scores[0]?.score ?? 0);
+  const { best } = g;
   const how = quit ? 'Abandoned the run' : 'Shot down';
   tellSite('over', { result: 'lose', best, kills: g.kills, accuracy: g.accuracy, ...facts(g),
     text: `${how} on ${g.stageLabel} with ${g.score} points (best ${best})` });

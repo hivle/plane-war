@@ -14,14 +14,19 @@ const CX = C.WIDTH / 2;
 // piece whenever the plane flies over any part of it.
 const CONSOLE = new Rect(8, C.HEIGHT - 104, 170, 98);
 
-/** Fades the console out while the plane flies over it. */
+// The line that says the autopilot is flying, in the other corner.
+const NOTE = new Rect(C.WIDTH - 240, C.HEIGHT - 36, 234, 18);
+
+/** Fades the console, and the line about the autopilot, out while the plane flies over it. */
 export class HudFade {
   alpha = 255;
+  note = 255;
 
   update(dt: number, playerRect: Rect): void {
-    const target = CONSOLE.overlaps(playerRect) ? 0 : 255;
     const step = C.HUD_FADE_SPEED * dt;
-    this.alpha = this.alpha < target ? Math.min(this.alpha + step, target) : Math.max(this.alpha - step, target);
+    const fade = (now: number, box: Rect): number => clamp(now + (box.overlaps(playerRect) ? -step : step), 0, 255);
+    this.alpha = fade(this.alpha, CONSOLE);
+    this.note = fade(this.note, NOTE);
   }
 }
 
@@ -41,8 +46,7 @@ export function drawHud(g: Painter, game: GameScreen): void {
   const rect = g.text(label, C.TEXT_SMALL, color, 10, 32, 'topleft');
   if (m > 1) g.bar(new Rect(rect.right + 8, 38, 40, 5), game.multHold / C.MULT_HOLD, C.GREEN);
   g.text(game.stageLabel, C.TEXT_SMALL, C.WHITE, C.WIDTH - 10, 10, 'topright');
-  const best = Math.max(game.score, game.app.scores[0]?.score ?? 0);
-  g.text(`HI ${best}`, C.TEXT_TINY, C.GREY, C.WIDTH - 10, 32, 'topright');
+  g.text(`HI ${game.best}`, C.TEXT_TINY, C.GREY, C.WIDTH - 10, 32, 'topright');
 
   const boss = game.boss;
   if (boss && boss.alive) {
@@ -58,6 +62,11 @@ export function drawHud(g: Painter, game: GameScreen): void {
   }
 
   drawConsole(g, game);
+  if (game.autoplay) {
+    g.alpha = game.hudFade.note / 255;
+    g.fillRect(C.PANEL, NOTE.x, NOTE.y, NOTE.w, NOTE.h, 0.6);
+    g.text('AUTOPLAY - MOVE TO TAKE OVER', C.TEXT_TINY, C.CYAN, NOTE.right - 6, NOTE.y + NOTE.h / 2, 'midright');
+  }
   g.alpha = 1;
 }
 

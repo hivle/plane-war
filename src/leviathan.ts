@@ -105,6 +105,11 @@ export class Leviathan extends Warship {
     return left > 0.66 ? 1 : left > 0.33 ? 2 : 3;
   }
 
+  /** Seconds until the heat burst that the red circle warns of, 0 = none coming. */
+  get heat(): number {
+    return Math.max(0, this.vent);
+  }
+
   get marks(): number[] {
     let left = this.maxHp;
     return L.sections.slice(0, LAST).map((section) => {
@@ -365,6 +370,10 @@ export class Beam extends EnemyShot {
   get harmless(): boolean {
     return this.warning || this.spent || this.left < FADE;
   }
+
+  /** Seconds until it burns, and until it is over. */
+  get fires(): number { return L.beam_warn - this.age; }
+  get ends(): number { return this.left - FADE; }
 
   private get left(): number {
     return L.beam_warn + L.beam_fire - this.age;

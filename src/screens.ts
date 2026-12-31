@@ -54,10 +54,12 @@ const DIFFICULTY_TEXT: Record<C.Difficulty, string> = {
 
 class DifficultyMenu extends MenuScreen {
   title = 'DIFFICULTY';
+  private auto = false;         // not kept: each visit starts with it off
 
   constructor(app: App) {
     super(app);
-    const items = C.DIFFICULTY_NAMES.map((name) => new Button(name.toUpperCase(), () => this.start(name), DIFFICULTY_TEXT[name]));
+    const items: Button[] = C.DIFFICULTY_NAMES.map((name) => new Button(name.toUpperCase(), () => this.start(name), DIFFICULTY_TEXT[name]));
+    items.push(new Toggle('AUTOPLAY', () => this.auto, (v) => { this.auto = v; }, 'THE COMPUTER FLIES - SCORES AND STAGES DO NOT COUNT'));
     items.push(new Button('BACK', () => this.back(), 'RETURN TO THE MAIN MENU'));
     this.setMenu(items, { top: 270 });
     this.menu.index = Math.max(0, C.DIFFICULTY_NAMES.indexOf(app.settings.difficulty));
@@ -65,13 +67,13 @@ class DifficultyMenu extends MenuScreen {
 
   start(difficulty: C.Difficulty): void {
     this.app.settings.difficulty = difficulty;
-    if (this.app.settings.unlocked_stage > 1) this.app.push(new StageSelect(this.app, difficulty));
-    else startGame(this.app, difficulty, 0);
+    if (this.app.settings.unlocked_stage > 1) this.app.push(new StageSelect(this.app, difficulty, this.auto));
+    else startGame(this.app, difficulty, 0, this.auto);
   }
 }
 
-export function startGame(app: App, difficulty: C.Difficulty, stage: number): void {
-  const game = new GameScreen(app, difficulty, stage);
+export function startGame(app: App, difficulty: C.Difficulty, stage: number, auto = false): void {
+  const game = new GameScreen(app, difficulty, stage, auto);
   app.reset(game);
   site.start(game);
 }
@@ -81,12 +83,12 @@ class StageSelect extends MenuScreen {
   title = 'SELECT STAGE';
   private unlocked: number;
 
-  constructor(app: App, difficulty: C.Difficulty) {
+  constructor(app: App, difficulty: C.Difficulty, auto: boolean) {
     super(app);
     this.unlocked = app.settings.unlocked_stage;
     const items = C.STAGES.map((stage, i) => {
       if (i < this.unlocked) {
-        return new Button(`STAGE ${i + 1}`, () => startGame(app, difficulty, i),
+        return new Button(`STAGE ${i + 1}`, () => startGame(app, difficulty, i, auto),
           `${stage.name} - BOSS ${C.BOSSES[stage.boss].name}`);
       }
       return new Button(`STAGE ${i + 1} LOCKED`, () => assets.play('menu_back'),
@@ -263,6 +265,7 @@ export class PauseMenu extends MenuScreen {
     this.setMenu([
       new Button('RESUME', () => this.back(), 'BACK TO THE FIGHT - P OR ESC'),
       new Button('RESTART', () => this.restart(), 'START THIS DIFFICULTY OVER'),
+      new Toggle('AUTOPLAY', () => game.autoplay, (v) => { game.autoplay = v; }, 'THE COMPUTER FLIES - MOVE TO TAKE OVER'),
       new Button('SETTINGS', () => app.push(new SettingsMenu(app, true)), 'SOUND AND DISPLAY'),
       new Button('HOW TO PLAY', () => app.push(new HowToPlay(app, true)), 'CONTROLS AND POWER-UPS'),
       new Button('MAIN MENU', () => this.toMenu(), 'ABANDON THIS RUN'),
@@ -278,7 +281,7 @@ export class PauseMenu extends MenuScreen {
     const g = this.game;
     this.app.push(new Confirm(this.app, 'RESTART THIS RUN?', () => {
       site.over(g, true);
-      startGame(this.app, g.difficulty, g.startStage);
+      startGame(this.app, g.difficulty, g.startStage, g.autoAgain);
     }));
   }
 
@@ -322,7 +325,7 @@ export class GameOver extends MenuScreen {
       new Button('HIGH SCORES', () => app.push(new HighScores(app, this.rank)), 'SEE THE TABLE'),
       new Button('MAIN MENU', () => app.reset(new MainMenu(app)), 'BACK TO THE TITLE SCREEN'),
     ], { top: 470 });
-    this.entering = save.qualifies(app.scores, game.score);
+    this.entering = !game.autoplayed && save.qualifies(app.scores, game.score);
     assets.play('game_over');
   }
 
@@ -332,7 +335,7 @@ export class GameOver extends MenuScreen {
   }
 
   retry(): void {
-    startGame(this.app, this.game.difficulty, this.game.startStage);
+    startGame(this.app, this.game.difficulty, this.game.startStage, this.game.autoAgain);
   }
 
   // -- initials --
@@ -404,8 +407,7 @@ export class GameOver extends MenuScreen {
     const g = this.game;
     p.text('GAME OVER', C.TEXT_TITLE, C.RED, CX, 110);
     p.text(`SCORE ${g.score}`, C.TEXT_MEDIUM, C.WHITE, CX, 170);
-    const best = this.app.scores[0]?.score ?? 0;
-    p.text(`BEST ${Math.max(best, g.score)}`, C.TEXT_SMALL, C.GREY, CX, 198);
+    p.text(`BEST ${g.best}`, C.TEXT_SMALL, C.GREY, CX, 198);
     const alive = Math.floor(g.timeAlive);
     const stats: [string, string][] = [
       ['REACHED', `${g.stageLabel} WAVE ${g.wave}`], ['KILLS', String(g.kills)], ['COINS', String(g.coinsCollected)],
@@ -418,6 +420,7 @@ export class GameOver extends MenuScreen {
       p.text(value, C.TEXT_TINY, C.WHITE, 340, y, 'midright');
       y += 19;
     }
+    if (g.autoplayed) p.text('AUTOPLAY RUN - SCORE NOT SAVED', C.TEXT_TINY, C.CYAN, CX, 385);
     if (!this.entering) {
       this.menu.draw(p, this.app.now);
       this.drawHint(p);

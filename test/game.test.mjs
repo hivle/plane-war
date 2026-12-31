@@ -10,9 +10,11 @@ const { POWERUPS, Ring } = await load('pickups');
 const live = await load('live');
 const save = await load('save');
 const { GameScreen } = await load('game');
+const { MainMenu } = await load('screens');
+const site = await load('site');
 const { Beam } = await load('leviathan');
 const { Rampart, RampartGun } = await load('rampart');
-const { Vec } = await load('gfx');
+const { Mask, Vec } = await load('gfx');
 const { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, fireballTurns } = await load('shots');
 const { bossOf, buildWave } = await load('waves');
 
@@ -1202,6 +1204,233 @@ test('boost runs dry, and refills by itself on Easy only', () => {
     for (let n = 0; n < 60; n++) player.update(1 / 60, new Set());
     assert.ok(Math.abs(player.energy - left - (difficulty === 'easy' ? C.ENERGY_REGEN : 0)) < 0.01, difficulty);
   }
+});
+
+// ----------------------------------------------------------------- autoplay ---
+
+const press = (game, code) => game.handleEvent({ type: 'key', code, char: '' });
+
+function autoGame(stage = 0, difficulty = 'normal') {
+  const app = fakeApp();
+  const game = new GameScreen(app, difficulty, stage, true);
+  app.reset(game);
+  return game;
+}
+
+/** Let the autopilot fly for some seconds, or until something happens. Returns whether it did. */
+function watch(game, seconds, until = () => false) {
+  for (let n = 0; n < seconds * 60 && game.app.top === game; n++) {
+    if (until()) return true;
+    game.app.now += 1000 / 60;
+    game.update(1 / 60);
+  }
+  return until();
+}
+
+test('Q switches autoplay, and a new press of any key that flies takes over at once', () => {
+  const game = newGame(), { keys } = game.app;
+  assert.ok(!game.autoplay && !game.autoplayed);
+  keys.add('KeyD');                                   // held all along: it must not cancel it
+  press(game, 'KeyQ');
+  watch(game, 2);
+  assert.ok(game.autoplay && game.autoplayed);
+  press(game, 'KeyQ');
+  assert.ok(!game.autoplay);
+  for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+    game.autoplay = true;
+    watch(game, 0.2);
+    keys.clear();
+    keys.add(code);
+    press(game, code);
+    assert.ok(!game.autoplay, code);
+    Object.assign(game, { hitstop: 0, enemies: [], shots: [] });
+    game.player.pos.set(200, 400);
+    game.update(1 / 60);
+    assert.ok(Math.abs(Math.hypot(game.player.pos.x - 200, game.player.pos.y - 400) - C.PLAYER_SPEED / 60) < 1e-6, code);
+  }
+  game.autoplay = true;
+  for (const code of ['ShiftLeft', 'KeyX']) press(game, code);
+  assert.ok(game.autoplay);
+  assert.equal(game.player.bombs, 1);                 // a bomb by hand
+});
+
+test('autoplay starts off, stays with a retry only if it is still on, and the menus can switch it', () => {
+  const game = newGame();
+  assert.ok(!game.autoplay);
+  game.pause();
+  const { menu } = game.app.top;
+  const item = menu.items.find(({ label }) => label === 'AUTOPLAY');
+  item.activate();
+  assert.ok(game.autoplay && !game.autoplayed);       // it has not flown yet
+  assert.equal(item.value(), 'ON');
+  assert.ok(!game.autoAgain);                         // it was not how the run began
+  const started = autoGame();
+  assert.ok(started.autoplay && started.autoAgain);
+  press(started, 'KeyA');
+  assert.ok(!started.autoAgain);                      // you took over
+});
+
+test('the DIFFICULTY screen can start a run on autoplay, by key or by click, and forgets the choice', () => {
+  for (const click of [false, true]) {
+    const app = Object.assign(fakeApp(), { settings: { ...save.DEFAULT_SETTINGS } });
+    const settings = Object.keys(app.settings);
+    const open = () => {
+      app.reset(new MainMenu(app));
+      app.top.menu.items[0].activate();
+      return app.top;
+    };
+    const screen = open(), { menu } = screen, row = menu.items.findIndex(({ label }) => label === 'AUTOPLAY');
+    if (click) screen.handleEvent({ type: 'down', x: menu.rows[row].centerx, y: menu.rows[row].centery });
+    else {
+      menu.index = row;
+      screen.handleEvent({ type: 'key', code: 'Enter', char: '' });
+    }
+    assert.equal(menu.items[row].value(), 'ON');
+    menu.items[1].activate();
+    assert.ok(app.top instanceof GameScreen && app.top.autoplay);
+    assert.deepEqual(Object.keys(app.settings), settings);
+    assert.equal(open().menu.items[row].value(), 'OFF');
+  }
+});
+
+test('a run that was on autoplay saves no score and unlocks nothing, even if you fly the rest yourself', () => {
+  const game = autoGame();
+  watch(game, 1);
+  press(game, 'KeyA');
+  jumpTo(game, 5);
+  assert.ok(play(game, 20, () => game.boss));
+  assert.ok(sweep(game, 60, () => !game.boss));
+  assert.equal(game.app.settings.unlocked_stage, 1);
+  assert.ok(game.score > 0);
+  assert.equal(game.best, 0);
+
+  game.autoplay = true;                               // and going down with it on ends in the usual screen
+  Object.assign(game.player, { health: 1, invuln: 0, shield: 0 });
+  game.hitPlayer(10);
+  watch(game, 5);
+  const over = game.app.top;
+  assert.equal(over.constructor.name, 'GameOver');
+  assert.ok(!over.enteringName);
+  const texts = [];
+  over.draw(fakePainter(([what, , text]) => { if (what === 'text') texts.push(text); }));
+  assert.ok(texts.includes('AUTOPLAY RUN - SCORE NOT SAVED'));
+  over.handleEvent({ type: 'key', code: 'KeyR', char: 'r' });
+  assert.ok(game.app.top instanceof GameScreen && game.app.top !== game && game.app.top.autoplay);
+});
+
+test('autoplay carries over to a new tab, and older saved runs still load', () => {
+  const game = autoGame(3);
+  watch(game, 8);
+  for (const on of [true, false]) {
+    game.autoplay = on;
+    snapshot(game.app);
+    localStorage.setItem('resume:/', String(Date.now()));
+    const tab = fakeApp();
+    assert.ok(live.resume(tab));
+    const [copy] = tab.screens;
+    assert.deepEqual([copy.autoplay, copy.autoplayed, copy.startAuto], [on, true, true]);
+    tab.screens.pop();
+    if (on) watch(copy, 5);
+  }
+  const old = JSON.parse(localStorage.getItem('plane-war-live'));
+  delete old.run.autoplay;
+  localStorage.setItem('plane-war-live', JSON.stringify(old));
+  localStorage.setItem('resume:/', String(Date.now()));
+  const tab = fakeApp();
+  assert.ok(live.resume(tab));
+  assert.deepEqual([tab.screens[0].autoplay, tab.screens[0].autoplayed], [false, false]);
+});
+
+test('the site and the screen say when the computer is flying', () => {
+  const heard = [];
+  listenTo((what) => { if (what?.detail) heard.push(what.detail.state); });
+  const game = autoGame(), texts = [];
+  const draw = () => {
+    texts.length = 0;
+    game.draw(fakePainter(([what, , text]) => { if (what === 'text') texts.push(text); }));
+    return texts.includes('AUTOPLAY - MOVE TO TAKE OVER');
+  };
+  site.start(game);
+  assert.ok(draw());
+  press(game, 'KeyA');
+  site.start(game);
+  assert.ok(!draw());
+  assert.deepEqual(heard.map((state) => state.includes('autoplay')), [true, false]);
+  listenTo(() => {});
+});
+
+test('the autopilot obeys the rules of the plane and its lines are smooth', () => {
+  const game = autoGame(4), { player } = game, real = player.update.bind(player);
+  let turns = 0, frames = 0, last = '';
+  player.update = (dt, keys) => {
+    const { x, y } = player.pos, { energy } = player;
+    real(dt, keys);
+    const moved = Math.hypot(player.pos.x - x, player.pos.y - y);
+    assert.ok(moved <= C.PLAYER_SPEED * (player.boosting ? C.BOOST_MULT : 1) * dt * 1.0001, `${moved} px in a frame`);
+    if (player.boosting) assert.ok(energy > 0 && player.energy < energy);
+    const held = [...keys].filter((key) => key !== 'ShiftLeft').join();
+    if (held !== last) turns++;
+    last = held;
+    frames++;
+  };
+  watch(game, 90, () => {
+    player.health = C.PLAYER_HEALTH;
+    return false;
+  });
+  assert.ok(frames > 4000);
+  assert.ok(turns / (frames / 60) < 4, `${(turns / (frames / 60)).toFixed(1)} changes of course a second`);
+});
+
+test('the autopilot never touches the dice of the game', () => {
+  const dice = seed(3), game = autoGame(3);
+  watch(game, 6);
+  const before = dice();
+  for (let n = 0; n < 60; n++) game.pilot.update(1 / 60, game);
+  assert.equal(dice(), before);
+});
+
+/** Every picture here is a solid box, so shots hit the whole plane. Let only its middle count again. */
+function trueSize(player) {
+  const { w, h } = IMG.player, half = [w, h].map((size) => size * C.CORE_HITBOX / 2), cores = new Map();
+  const core = (body) => new Mask(body.w, body.h, Uint8Array.from({ length: body.w * body.h }, (_, i) =>
+    Number(Math.abs(i % body.w - body.w / 2) < half[0] && Math.abs(Math.floor(i / body.w) - body.h / 2) < half[1])));
+  Object.defineProperty(player, 'coreMask', {
+    get: () => cores.get(player.image) ?? cores.set(player.image, core(player.image)).get(player.image),
+    set() {},
+  });
+}
+
+test('the autopilot clears stage 1 on Normal, and nearly always beats Rampart and Leviathan', () => {
+  const survives = (stage, from, to, n) => {
+    seed(100 + n);
+    const game = autoGame(stage);
+    trueSize(game.player);
+    if (from) jumpTo(game, from);
+    return watch(game, 480, () => game.wave > to);
+  };
+  const wins = (stage, from, to) => [1, 2, 3, 4, 5].filter((n) => survives(stage, from, to, n)).length;
+  assert.ok(wins(0, 0, 5) >= 4, 'stage 1');
+  assert.ok(wins(3, 18, 18) >= 4, 'Rampart');
+  assert.ok(wins(6, 35, 35) >= 3, 'Leviathan');
+});
+
+test('the autopilot flies every stage, on every difficulty and on loop 2, without errors', () => {
+  C.STAGES.forEach((_, stage) => {
+    const game = autoGame(stage, C.DIFFICULTY_NAMES[stage % 3]), painter = checkedPainter();
+    const alive = () => {
+      game.player.health = C.PLAYER_HEALTH;
+      return false;
+    };
+    for (const wave of [0, (stage + 1) * C.BOSS_EVERY, (stage + C.STAGES.length) * C.BOSS_EVERY + 4]) {
+      if (wave) jumpTo(game, wave);
+      for (let n = 0; n < 40; n++) {
+        watch(game, 1, alive);
+        game.draw(painter);
+        checkNumbers(game);
+      }
+    }
+    assert.equal(game.app.top, game);
+  });
 });
 
 // ------------------------------------------------------------------- fights ---
