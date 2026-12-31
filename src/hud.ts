@@ -46,7 +46,7 @@ export function drawHud(g: Painter, game: GameScreen): void {
   const rect = g.text(label, C.TEXT_SMALL, color, 10, 32, 'topleft');
   if (m > 1) g.bar(new Rect(rect.right + 8, 38, 40, 5), game.multHold / C.MULT_HOLD, C.GREEN);
   g.text(game.stageLabel, C.TEXT_SMALL, C.WHITE, C.WIDTH - 10, 10, 'topright');
-  g.text(`HI ${game.best}`, C.TEXT_TINY, C.GREY, C.WIDTH - 10, 32, 'topright');
+  g.text(game.autoplayed ? 'SCORE NOT SAVED' : `HI ${game.best}`, C.TEXT_TINY, C.GREY, C.WIDTH - 10, 32, 'topright');
 
   const boss = game.boss;
   if (boss && boss.alive) {
@@ -62,7 +62,7 @@ export function drawHud(g: Painter, game: GameScreen): void {
   }
 
   drawConsole(g, game);
-  if (game.autoplay) {
+  if (game.autoFlying) {
     g.alpha = game.hudFade.note / 255;
     g.fillRect(C.PANEL, NOTE.x, NOTE.y, NOTE.w, NOTE.h, 0.6);
     g.text('AUTOPLAY - MOVE TO TAKE OVER', C.TEXT_TINY, C.CYAN, NOTE.right - 6, NOTE.y + NOTE.h / 2, 'midright');

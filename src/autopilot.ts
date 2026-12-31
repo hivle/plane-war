@@ -8,6 +8,7 @@
  *  tries out a few hundred short manoeuvres (one turn, then another) and takes the safest.
  *  It is only human, though: see REACT, ATTENTION and MISJUDGE. */
 import type { PowerKind } from './assets';
+import { Boss } from './bosses';
 import * as C from './config';
 import type { Enemy } from './enemies';
 import type { GameScreen } from './game';
@@ -29,6 +30,8 @@ const NEAR = 230;                   // px: what doesn't come this close in that 
 const AWAY = 1e5;                   // where a threat is put while it can't hurt
 
 const HOME_Y = 578;                 // where it likes to fly: far from the guns, with room to back off
+const REST_X = 80, REST_Y = 24;     // with nothing to do it wanders this far from there...
+const REST = 2.4;                   // ...and stays about this many seconds in each spot
 const EDGE = 12;                    // px it keeps from the sides if it can
 const ARRIVED = 6;                  // close enough: it lets go of the key
 const SLACK_X = 20, SLACK_Y = 44;   // how far off it lets itself get before it moves again
@@ -76,6 +79,9 @@ export class Autopilot {
   private goalY = HOME_Y;
   private slack = SLACK_X;
   private hurry = false;            // it is worth some energy to be there soon
+  private restX = C.WIDTH / 2;      // where it waits when there is nothing to do
+  private restY = HOME_Y;
+  private restUntil = 0;
   private gapX = 0;                 // the way through Rampart's wall, for as long as it matters
   private gapUntil = 0;
 
@@ -165,7 +171,7 @@ export class Autopilot {
     const { boss } = game;
     if (boss instanceof Leviathan && boss.heat > 0) {
       const range = C.LEVIATHAN.vent_range, { heat } = boss;
-      this.add(p, range, range, 2, (t) => (t < heat - 0.2 || t > heat + STEP ? AWAY : boss.pos.x), () => boss.pos.y);
+      this.add(p, range, range, 2, (t) => (t && (t < heat - 0.2 || t > heat + STEP) ? AWAY : boss.pos.x), () => boss.pos.y);
     }
   }
 
@@ -190,10 +196,15 @@ export class Autopilot {
     return sight;
   }
 
-  /** How far off its idea of a threat is, one way or the other. These dice are its own, so it never moves the game's. */
-  private misjudge(): number {
+  /** A number from 0 to 1. These dice are its own, so it never moves the game's. */
+  private roll(): number {
     this.dice = this.dice * 16807 % 2147483647;
-    return (this.dice / 2147483647 * 2 - 1) * MISJUDGE;
+    return this.dice / 2147483647;
+  }
+
+  /** How far off its idea of a threat is, one way or the other. */
+  private misjudge(): number {
+    return (this.roll() * 2 - 1) * MISJUDGE;
   }
 
   private addShot(p: Player, shot: EnemyShot, sight: Sight, core: number): void {
@@ -261,7 +272,7 @@ export class Autopilot {
       this.hurry = true;
       return;
     }
-    let best = 0, found: object | null = null, x = C.WIDTH / 2, y = HOME_Y, slack = 70;
+    let best = 0, found: object | null = null, x = 0, y = 0, slack = 0;
     const offer = (thing: object, worth: number, toX: number, toY: number, near: number): void => {
       const far = Math.max(Math.abs(toX - p.pos.x), Math.abs(toY - p.pos.y)) / C.PLAYER_SPEED;
       const score = worth / (0.45 + far) * (thing === this.target ? 1.4 : 1);       // it sees things through
@@ -270,8 +281,20 @@ export class Autopilot {
     for (const unit of game.powerups) this.offerPowerUp(p, unit, offer);
     for (const ring of game.rings) this.offerRing(ring, offer);
     for (const enemy of game.enemies) this.offerEnemy(p, enemy, offer);
-    this.aimFor(found, x, y, slack);
+    if (found) this.aimFor(found, x, y, slack);
+    else this.rest();
     this.hurry = (found as unknown) instanceof PowerUp;
+  }
+
+  /** Nothing to do: wander a little instead of hanging still. */
+  private rest(): void {
+    if (this.clock >= this.restUntil) {
+      const side = this.restX > C.WIDTH / 2 ? -1 : 1;
+      this.restX = C.WIDTH / 2 + side * REST_X * (0.5 + this.roll() / 2);
+      this.restY = HOME_Y + REST_Y * (this.roll() * 2 - 1);
+      this.restUntil = this.clock + REST * (0.75 + this.roll() / 2);
+    }
+    this.aimFor(null, this.restX, this.restY, SLACK_X);
   }
 
   private aimFor(target: object | null, x: number, y: number, slack: number): void {
@@ -307,7 +330,7 @@ export class Autopilot {
 
   private offerEnemy(p: Player, enemy: Enemy, offer: Offer): void {
     const { pos, rect } = enemy, sight = this.sights.get(enemy);
-    if (!sight || rect.bottom < 20 || pos.y > p.pos.y - 90) return;
+    if (!sight || rect.bottom < 20 || pos.y > p.pos.y - 90 || enemy instanceof Boss && enemy.invulnerable) return;
     const time = (p.pos.y - pos.y) / C.SHOT_SPEEDS.bolt;                  // aim ahead of it
     const x = pos.x + sight.vx * time;
     if (x < 0 || x > C.WIDTH) return;

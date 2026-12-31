@@ -6,7 +6,7 @@ import { close, fakeApp, fakePainter, fly, jumpTo, listenTo, load, seed } from '
 
 const C = await load('config');
 const { IMG, MUSIC_FILES, POWER_KINDS } = await load('assets');
-const { POWERUPS, Ring } = await load('pickups');
+const { POWERUPS, PowerUp, Ring } = await load('pickups');
 const live = await load('live');
 const save = await load('save');
 const { GameScreen } = await load('game');
@@ -14,7 +14,7 @@ const { MainMenu } = await load('screens');
 const site = await load('site');
 const { Beam } = await load('leviathan');
 const { Rampart, RampartGun } = await load('rampart');
-const { Mask, Vec } = await load('gfx');
+const { Mask, Rect, Vec } = await load('gfx');
 const { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, fireballTurns } = await load('shots');
 const { bossOf, buildWave } = await load('waves');
 
@@ -1314,6 +1314,11 @@ test('a run that was on autoplay saves no score and unlocks nothing, even if you
   const texts = [];
   over.draw(fakePainter(([what, , text]) => { if (what === 'text') texts.push(text); }));
   assert.ok(texts.includes('AUTOPLAY RUN - SCORE NOT SAVED'));
+  const told = [];
+  listenTo((what) => { if (what?.detail) told.push(what.detail.text); });
+  site.over(game);
+  listenTo(() => {});
+  assert.match(told[0], /score is not saved/);
   over.handleEvent({ type: 'key', code: 'KeyR', char: 'r' });
   assert.ok(game.app.top instanceof GameScreen && game.app.top !== game && game.app.top.autoplay);
 });
@@ -1357,6 +1362,196 @@ test('the site and the screen say when the computer is flying', () => {
   assert.ok(!draw());
   assert.deepEqual(heard.map((state) => state.includes('autoplay')), [true, false]);
   listenTo(() => {});
+});
+
+test('a slip on Q costs nothing, and the screen says what autoplay costs', () => {
+  const game = newGame(), texts = [];
+  const shown = (text) => {
+    texts.length = 0;
+    game.draw(fakePainter(([what, , words]) => { if (what === 'text') texts.push(words); }));
+    return texts.includes(text);
+  };
+  const slip = (seconds) => {
+    press(game, 'KeyQ');
+    assert.ok(shown('SCORE WILL NOT BE SAVED'));
+    watch(game, seconds);
+    press(game, 'KeyA');
+    assert.ok(!shown('SCORE WILL NOT BE SAVED'));
+  };
+  slip(0.6);
+  assert.ok(!game.autoplayed && !shown('SCORE NOT SAVED'));
+  slip(0.6);                                          // but slips add up
+  assert.ok(game.autoplayed && shown('SCORE NOT SAVED'));
+  press(game, 'KeyQ');
+  assert.ok(!shown('SCORE WILL NOT BE SAVED'));       // it knows by now
+  assert.ok(shown('AUTOPLAY - MOVE TO TAKE OVER'));
+  game.pause();                                       // where moving takes nothing over
+  assert.ok(!shown('AUTOPLAY - MOVE TO TAKE OVER'));
+  game.app.screens.pop();
+  Object.assign(game.player, { health: 1, invuln: 0, shield: 0 });
+  game.hitPlayer(10);
+  assert.ok(!shown('AUTOPLAY - MOVE TO TAKE OVER'));
+  press(game, 'KeyQ');
+  assert.ok(game.autoplay);                           // too late to switch
+});
+
+test('RESTART keeps autoplay only if it was chosen for the run and is still on', () => {
+  for (const [chosen, takeOver, expected] of [[true, false, true], [true, true, false], [false, false, false]]) {
+    const game = chosen ? autoGame() : newGame(), { app } = game;
+    app.pop = () => app.screens.pop();
+    if (takeOver) press(game, 'KeyA');
+    game.pause();
+    const pick = (label) => app.top.menu.items.find((item) => item.label === label).activate();
+    pick('RESTART');
+    pick('YES');
+    assert.ok(app.top instanceof GameScreen && app.top !== game);
+    assert.deepEqual([app.top.autoplay, app.top.startAuto], [expected, expected]);
+  }
+});
+
+test('the choice on the DIFFICULTY screen goes through the stage select', () => {
+  for (const auto of [true, false]) {
+    const app = Object.assign(fakeApp(), { settings: { ...save.DEFAULT_SETTINGS, unlocked_stage: 3 } });
+    app.reset(new MainMenu(app));
+    const pick = (label) => app.top.menu.items.find((item) => item.label === label).activate();
+    app.top.menu.items[0].activate();
+    if (auto) pick('AUTOPLAY');
+    pick('NORMAL');
+    pick('STAGE 3');
+    assert.ok(app.top instanceof GameScreen);
+    assert.deepEqual([app.top.startStage, app.top.autoplay], [2, auto]);
+  }
+});
+
+test('switching autoplay in the pause menu is saved too', () => {
+  for (const on of [true, false]) {
+    const game = autoGame();
+    watch(game, 2);
+    game.autoplay = !on;
+    live.autosave(game.app, 5);
+    game.pause();
+    live.autosave(game.app, 0.01);
+    game.app.top.menu.items.find(({ label }) => label === 'AUTOPLAY').activate();
+    live.autosave(game.app, 0.01);
+    localStorage.setItem('resume:/', String(Date.now()));
+    const tab = fakeApp();
+    assert.ok(live.resume(tab));
+    assert.equal(tab.screens[0].autoplay, on);
+  }
+});
+
+/** An autopilot in an empty sky, with nothing coming. */
+function quietGame() {
+  const game = autoGame();
+  Object.assign(game, { plan: [], enemies: [], shots: [], breakTimer: 1e6 });
+  game.player.invuln = 0;
+  return game;
+}
+const slow = (x, y, vy = 0) => new EnemyShot(new Vec(x, y), new Vec(0, vy), 10);
+const crowd = ({ pos }) => [[-70, -60], [70, -60], [0, -90], [-80, 20], [80, 20]].map(([x, y]) => slow(pos.x + x, pos.y + y));
+
+test('the autopilot bombs when it is hurt and crowded, and only then', () => {
+  for (const [health, crowded, expected] of [[30, true, 1], [100, true, 0], [30, false, 0]]) {
+    const game = quietGame(), { player } = game;
+    Object.assign(player, { health, bombs: 2 });
+    if (crowded) game.shots = crowd(player);
+    for (let n = 0; n < 60; n++) {
+      if (n === 45) game.hitPlayer(1);
+      watch(game, 1 / 60);
+    }
+    assert.equal(2 - player.bombs, expected, `${health} health, ${crowded ? 'crowded' : 'alone'}`);
+  }
+});
+
+test('with nothing to do the autopilot wanders, and it flies to a pick-up', () => {
+  const game = quietGame(), { player } = game;
+  let still = 0, longest = 0;
+  watch(game, 30, () => {
+    still = game.pilot.keys.size ? 0 : still + 1;
+    longest = Math.max(longest, still);
+    return false;
+  });
+  assert.ok(longest < 4 * 60, `${longest / 60} s without moving`);
+  for (const x of [80, 370]) {
+    const taken = [], { collect } = game;
+    game.collect = (kind) => taken.push(kind);
+    game.powerups = [new PowerUp('shield', new Vec(x, 300))];
+    assert.ok(watch(game, 4, () => taken.length), `at ${x}, the plane at ${player.pos.x}`);
+    game.collect = collect;
+  }
+});
+
+test('the autopilot flies to the dark ports of Rampart while the others are lit', () => {
+  for (const gap of [1, 9]) {
+    const game = autoGame(3);
+    jumpTo(game, 18);
+    assert.ok(watch(game, 20, () => game.boss && !game.boss.entering));
+    const { boss, player } = game;
+    Object.assign(boss, { gap, wall: 0.9 });
+    const x = boss.wayThrough;
+    player.pos.x = C.WIDTH - x;                       // on the wrong side
+    game.shots = [];
+    watch(game, 0.85, () => {
+      player.health = C.PLAYER_HEALTH;
+      return false;
+    });
+    assert.ok(Math.abs(player.pos.x - x) < 45, `${player.pos.x}, the gap at ${x}`);
+  }
+});
+
+test("the autopilot sees the circle of Leviathan's heat, even in a crowd", () => {
+  const game = autoGame(6), { player } = game;
+  jumpTo(game, 35);
+  assert.ok(watch(game, 60, () => {
+    player.health = C.PLAYER_HEALTH;
+    return game.boss && !game.boss.entering;
+  }));
+  const { pilot, boss } = game, range = C.LEVIATHAN.vent_range;
+  player.pos.set(boss.pos.x, boss.pos.y + range + 20);
+  game.shots = [-90, -45, 0, 45, 90, 120].map((x) => slow(player.pos.x + x, player.pos.y + 160));
+  boss.vent = 0.8;
+  for (let n = 0; n < 60; n++) pilot.update(1 / 60, game);
+  assert.ok([...pilot.halfW].slice(0, pilot.count).includes(range));
+});
+
+test('the autopilot has human limits: it thinks now and then, sees late and misjudges', () => {
+  const game = quietGame(), { pilot } = game, { think } = Object.getPrototypeOf(pilot);
+  let thoughts = 0;
+  pilot.think = (screen) => {
+    thoughts++;
+    return think.call(pilot, screen);
+  };
+  watch(game, 4);
+  assert.ok(thoughts <= 21, `${thoughts} thoughts in 4 s`);
+  game.shots = Array.from({ length: 40 }, (_, i) => slow(20 + i * 10, 450));
+  watch(game, 0.35);
+  assert.equal(pilot.count, 0);
+  watch(game, 0.6);
+  assert.ok(pilot.count > 0 && pilot.count <= 4);
+  const off = game.shots.map((shot) => Math.abs(pilot.sights.get(shot).offX));
+  assert.ok(Math.max(...off) > 20 && Math.max(...off) < 45);
+});
+
+test('the autopilot spends energy to get out when flying is too slow', () => {
+  const game = autoGame(6), { player } = game;
+  let escapes = 0;
+  jumpTo(game, 35);
+  watch(game, 90, () => {
+    player.health = C.PLAYER_HEALTH;
+    if (player.boosting && game.pilot.evading) escapes++;
+    return false;
+  });
+  assert.ok(escapes > 0);
+});
+
+test('the line about the autopilot fades while the plane is over it', () => {
+  const game = quietGame(), { hudFade } = game;
+  const over = (x, y) => {
+    for (let n = 0; n < 120; n++) hudFade.update(1 / 60, new Rect(x - 25, y - 23, 50, 46));
+    return hudFade.note;
+  };
+  assert.equal(over(360, 670), 0);
+  assert.equal(over(225, 400), 255);
 });
 
 test('the autopilot obeys the rules of the plane and its lines are smooth', () => {

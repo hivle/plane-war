@@ -52,6 +52,8 @@ const DIFFICULTY_TEXT: Record<C.Difficulty, string> = {
   hard: 'TOUGHER ENEMIES - FASTER SHOTS - SCORE X1.5',
 };
 
+const AUTO_HINT = 'THE COMPUTER FLIES - SCORES AND STAGES DO NOT COUNT';
+
 class DifficultyMenu extends MenuScreen {
   title = 'DIFFICULTY';
   private auto = false;         // not kept: each visit starts with it off
@@ -59,7 +61,7 @@ class DifficultyMenu extends MenuScreen {
   constructor(app: App) {
     super(app);
     const items: Button[] = C.DIFFICULTY_NAMES.map((name) => new Button(name.toUpperCase(), () => this.start(name), DIFFICULTY_TEXT[name]));
-    items.push(new Toggle('AUTOPLAY', () => this.auto, (v) => { this.auto = v; }, 'THE COMPUTER FLIES - SCORES AND STAGES DO NOT COUNT'));
+    items.push(new Toggle('AUTOPLAY', () => this.auto, (v) => { this.auto = v; }, AUTO_HINT));
     items.push(new Button('BACK', () => this.back(), 'RETURN TO THE MAIN MENU'));
     this.setMenu(items, { top: 270 });
     this.menu.index = Math.max(0, C.DIFFICULTY_NAMES.indexOf(app.settings.difficulty));
@@ -265,7 +267,7 @@ export class PauseMenu extends MenuScreen {
     this.setMenu([
       new Button('RESUME', () => this.back(), 'BACK TO THE FIGHT - P OR ESC'),
       new Button('RESTART', () => this.restart(), 'START THIS DIFFICULTY OVER'),
-      new Toggle('AUTOPLAY', () => game.autoplay, (v) => { game.autoplay = v; }, 'THE COMPUTER FLIES - MOVE TO TAKE OVER'),
+      new Toggle('AUTOPLAY', () => game.autoplay, (v) => { game.autoplay = v; }, AUTO_HINT),
       new Button('SETTINGS', () => app.push(new SettingsMenu(app, true)), 'SOUND AND DISPLAY'),
       new Button('HOW TO PLAY', () => app.push(new HowToPlay(app, true)), 'CONTROLS AND POWER-UPS'),
       new Button('MAIN MENU', () => this.toMenu(), 'ABANDON THIS RUN'),

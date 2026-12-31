@@ -7,7 +7,7 @@
  *
  *  A snapshot is plain JSON:
  *      {"v": 4, "screen": "menu" | "playing" | "paused" | "gameover",
- *       "run": {difficulty, startStage, autoplay: {on, used, chosen}, game: {score, wave, timers...}, plan, banner,
+ *       "run": {difficulty, startStage, autoplay: {on, chosen, time, used}, game: {score, wave, timers...}, plan, banner,
  *               shockwave, player: {...},
  *               enemies / bullets / missiles / shots / rings / powerups / hulks:
  *                   [{type, ...the object's own numbers}]}}
@@ -177,7 +177,7 @@ function dumpRun(game: GameScreen): Data {
   const run: Data = {
     difficulty: game.difficulty,
     startStage: game.startStage,
-    autoplay: { on: game.autoplay, used: game.autoplayed, chosen: game.startAuto },
+    autoplay: { on: game.autoplay, chosen: game.startAuto, ...game.auto },
     game: Object.fromEntries(GAME_FIELDS.map((name) => [name, g[name]])),
     plan: g.plan,
     banner: g.banner,
@@ -202,9 +202,10 @@ function loadRun(app: App, run: Data): GameScreen {
   const game = new GameScreen(app, run.difficulty as Difficulty, Math.trunc(Number(run.startStage)) || 0);
   const g = game as unknown as Fields;
   const auto = (run.autoplay ?? {}) as Data;            // (a run saved before there was autoplay has none)
-  game.autoplay = auto.on === true;
-  game.autoplayed = auto.used === true;
   game.startAuto = auto.chosen === true;
+  game.auto.used = auto.used === true;
+  game.auto.time = Number(auto.time) || 0;
+  game.autoplay = auto.on === true;
   const saved = run.game as Fields;
   for (const name of GAME_FIELDS) {
     const value = saved[name];
@@ -248,13 +249,14 @@ let timer = 0;
 let lastState = '';
 
 /** Called every frame: writes a snapshot about once a second during play, and once when
- *  the screen changes (so a pause is saved the moment it happens). Nothing changes on
- *  the other screens, and rewriting there could replace a run played in another window. */
+ *  the screen changes (so a pause is saved the moment it happens) or autoplay is switched,
+ *  which the pause menu can do. Nothing else changes on the other screens, and rewriting
+ *  there could replace a run played in another window. */
 export function autosave(app: App, dt: number): void {
   try {
     timer -= dt;
     const { screen, game } = screenNow(app);
-    const state = `${screen} ${game !== null}`;
+    const state = `${screen} ${game !== null} ${game?.autoplay}`;
     if (state === lastState && (screen !== 'playing' || timer > 0)) return;
     timer = SAVE_EVERY;
     lastState = state;

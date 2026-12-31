@@ -45,5 +45,5 @@ export function over(g: GameScreen, quit = false): void {
   const { best } = g;
   const how = quit ? 'Abandoned the run' : 'Shot down';
   tellSite('over', { result: 'lose', best, kills: g.kills, accuracy: g.accuracy, ...facts(g),
-    text: `${how} on ${g.stageLabel} with ${g.score} points (best ${best})` });
+    text: `${how} on ${g.stageLabel} with ${g.score} points (best ${best})${g.autoplayed ? ', autoplay was used so the score is not saved' : ''}` });
 }

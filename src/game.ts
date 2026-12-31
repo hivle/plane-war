@@ -24,6 +24,9 @@ import { type Plan, type SpawnKind, bossOf, buildWave } from './waves';
 
 const SCREEN = new Rect(0, 0, C.WIDTH, C.HEIGHT);
 const CX = C.WIDTH / 2, CY = C.HEIGHT / 2;
+// Seconds of autoplay a run may have before it stops counting: Q is easy to hit by accident.
+const AUTO_GRACE = 1.0;
+const AUTO_COST = 'SCORE WILL NOT BE SAVED';
 const FLY_KEYS = [...NAV_UP, ...NAV_DOWN, ...NAV_LEFT, ...NAV_RIGHT];      // (the menus use the same ones)
 
 interface Banner { title: string; sub: string; color: C.RGB; left: number; }
@@ -86,7 +89,8 @@ export class GameScreen extends Screen {
   hudFade = new HudFade();                  // the console fades while the plane is over it
 
   private pilot: Autopilot | null = null;   // flies the plane while autoplay is on
-  autoplayed = false;                       // it has flown in this run: no high score, no stage unlocked
+  /** Seconds it has flown in this run, and whether that was more than a slip: no high score, no stage unlocked. */
+  readonly auto = { time: 0, used: false };
 
   /** `startAuto`: autoplay was chosen for this run on the difficulty screen. */
   constructor(app: App, difficulty: C.Difficulty, readonly startStage = 0, public startAuto = false) {
@@ -98,7 +102,7 @@ export class GameScreen extends Screen {
     // Starting on a later stage: begin at its first wave with the gun you'd have by then.
     this.wave = startStage * C.BOSS_EVERY;
     this.player.weapon = C.expectedLevel(this.wave + 1);
-    this.autoplay = startAuto;
+    if (startAuto) this.pilot = new Autopilot();
     this.nextWave();
   }
 
@@ -108,7 +112,14 @@ export class GameScreen extends Screen {
   }
 
   set autoplay(on: boolean) {
-    if (on !== this.autoplay) this.pilot = on ? new Autopilot() : null;
+    if (on === this.autoplay) return;
+    this.pilot = on ? new Autopilot() : null;
+    this.popups = this.popups.filter(({ text }) => text !== AUTO_COST);
+    if (on && !this.autoplayed) this.popup(AUTO_COST, C.ORANGE, CX, CY + 40, 2);
+  }
+
+  get autoplayed(): boolean {
+    return this.auto.used;
   }
 
   /** Should the next try start on autoplay? Only if that was the choice and it is still on. */
@@ -139,6 +150,11 @@ export class GameScreen extends Screen {
       this.autoplay = !this.autoplay;
       assets.play('menu_select');
     } else if (this.autoplay && FLY_KEYS.includes(ev.code)) this.autoplay = false;     // a key already held sends nothing new
+  }
+
+  /** Is the computer flying right now? Not while the plane goes down or a menu is open. */
+  get autoFlying(): boolean {
+    return this.autoplay && this.deadTimer === null && this.app.top === this;
   }
 
   get accuracy(): number {
@@ -954,8 +970,8 @@ export class GameScreen extends Screen {
     this.enemySound(big ? 'explode_big' : 'explode');
   }
 
-  private popup(text: string, color: C.RGB, x: number, y: number): void {
-    this.popups.push({ text, color, x, y, left: 0.8 });
+  private popup(text: string, color: C.RGB, x: number, y: number, left = 0.8): void {
+    this.popups.push({ text, color, x, y, left });
   }
 
   /** The best score there is, for the screen: this run's counts too, unless it was on autoplay. */
@@ -1046,7 +1062,8 @@ export class GameScreen extends Screen {
 
   /** Let the autopilot fly this frame. Returns the keys it holds. */
   private steer(pilot: Autopilot, dt: number): Set<string> {
-    this.autoplayed = true;
+    this.auto.time += dt;
+    if (this.startAuto || this.auto.time > AUTO_GRACE) this.auto.used = true;
     if (pilot.update(dt, this) && this.player.bombs > 0) this.bomb();
     return pilot.keys;
   }

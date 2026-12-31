@@ -51,8 +51,11 @@ With autoplay on, the computer flies and you watch. Press any key that flies the
 plane to take over at once; `X` or `B` still drops a bomb by hand. Turn it on with
 `Q`, in the pause menu, or on the Difficulty screen to start a run with it. It
 plays by your rules and only reacts to what is on the screen, so it can lose:
-it usually gets through all seven stages on Normal, and seldom on Hard. A run in which it has
-flown can't enter the high-score table or unlock stages.
+it usually gets through all seven stages on Normal, and seldom on Hard.
+
+A run in which it has flown can't enter the high-score table or unlock stages,
+even if you fly the rest yourself; the top right corner then says "SCORE NOT
+SAVED". Its first second is free, in case you hit `Q` by accident.
 
 ## How the game plays
 
