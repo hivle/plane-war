@@ -16,6 +16,7 @@ const { Beam } = await load('leviathan');
 const { Rampart, RampartGun } = await load('rampart');
 const { Mask, Rect, Vec } = await load('gfx');
 const { Bullet, EnemyShot, Fireball, Missile, PatternShot, Rocket, fireballTurns } = await load('shots');
+const { Enemy } = await load('enemies');
 const { bossOf, buildWave } = await load('waves');
 
 beforeEach(() => {
@@ -1448,6 +1449,7 @@ function quietGame() {
   return game;
 }
 const slow = (x, y, vy = 0) => new EnemyShot(new Vec(x, y), new Vec(0, vy), 10);
+const still = (x, y) => new Enemy(IMG.fighter, x, y, 1e9);
 const crowd = ({ pos }) => [[-70, -60], [70, -60], [0, -90], [-80, 20], [80, 20]].map(([x, y]) => slow(pos.x + x, pos.y + y));
 
 test('the autopilot bombs when it is crowded and hurt or has bombs to spare, and only then', () => {
@@ -1480,6 +1482,22 @@ test('with nothing to do the autopilot wanders, and it flies to a pick-up', () =
     assert.ok(watch(game, 4, () => taken.length), `at ${x}, the plane at ${player.pos.x}`);
     game.collect = collect;
   }
+});
+
+test('the autopilot moves about under a big target too, and never leaves it', () => {
+  const game = quietGame(), { player } = game, big = still(225, 100);
+  big.rect.w = 230;
+  big.rect.setCenter(225, 100);
+  game.enemies = [big];
+  watch(game, 3);
+  let left = C.WIDTH, right = 0;
+  watch(game, 20, () => {
+    left = Math.min(left, player.pos.x);
+    right = Math.max(right, player.pos.x);
+    return false;
+  });
+  assert.ok(right - left > 30, `it stayed between ${left} and ${right}`);
+  assert.ok(left > 110 && right < 340, `it strayed to ${left} and ${right}`);
 });
 
 test('the autopilot flies to the dark ports of Rampart while the others are lit', () => {
@@ -1516,19 +1534,31 @@ test("the autopilot sees the circle of Leviathan's heat, even in a crowd", () =>
 });
 
 test('the autopilot thinks now and then, and takes a moment to see something new', () => {
-  const game = quietGame(), { pilot } = game, { think } = Object.getPrototypeOf(pilot);
+  const game = quietGame(), { pilot, player } = game, { think } = Object.getPrototypeOf(pilot);
   let thoughts = 0;
   pilot.think = (screen) => {
     thoughts++;
     return think.call(pilot, screen);
   };
   watch(game, 4);
-  assert.ok(thoughts <= 41, `${thoughts} thoughts in 4 s`);
+  assert.ok(thoughts >= 34 && thoughts <= 41, `${thoughts} thoughts in 4 s`);
   game.shots = Array.from({ length: 40 }, (_, i) => slow(20 + i * 10, 450));
   watch(game, 0.14);
   assert.equal(pilot.count, 0);
   watch(game, 0.4);
   assert.equal(pilot.count, 40);
+
+  // A plane above the screen is not to be seen yet, however long it waits there.
+  const lurker = still(player.pos.x, -60);
+  Object.assign(game, { shots: [], enemies: [lurker] });
+  watch(game, 1);
+  player.pos.y = 200;
+  lurker.pos.y = 60;
+  lurker.rect.setCenter(player.pos.x, 60);
+  watch(game, 0.14);
+  assert.equal(pilot.count, 0);
+  watch(game, 0.3);
+  assert.equal(pilot.count, 1);
 });
 
 test('the autopilot never lets itself be driven up among the guns', () => {

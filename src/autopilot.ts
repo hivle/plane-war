@@ -20,7 +20,8 @@ import { Rampart } from './rampart';
 import { type EnemyShot, Fireball, PatternShot, Rocket } from './shots';
 
 const THINK = 0.1;                  // seconds between thoughts
-const REACT = 0.15;                 // seconds before it acts on something new, like a quick human
+const REACT = 0.15;                 // seconds a new thing must be in view before a thought counts it: as it only
+                                    // looks when it thinks, it takes 0.2 to 0.35 s to act on one, like a quick human
 const STEP = 0.06, STEPS = 20;      // it looks this many steps of this many seconds ahead
 const ROOM = 100;                   // threats it can keep in mind: about twice as many as ever come near
 const NEAR = 230;                   // px: what doesn't come this close in that time is no threat
@@ -39,7 +40,8 @@ const HIT = 60;                     // what flying into something costs in a pla
 const BRUSH = 5, MARGIN = 13;       // ...and passing within MARGIN px of it
 const CLEAR = 1.2;                  // a way that costs no more than this is clear
 const PULL = 0.03;                  // cost per px away from where it wants to be
-const TURN = 1.6, REVERSE = 3.2;    // cost of changing course, and of turning right back
+const START = 0.4;                  // cost of setting off: small, or it would hang still while it evades...
+const TURN = 1.6, REVERSE = 3.2;    // ...of changing course, and of turning right back
 const BOOST = 2.5;                  // cost of spending energy
 const HURRY = 120;                  // px: farther than this it boosts to a pick-up or to a gap, with energy to spare
 
@@ -163,8 +165,12 @@ export class Autopilot {
       else this.addShot(p, shot, sight, core);
     }
     for (const enemy of game.enemies) {
+      if (enemy.rect.bottom < 0) {                // not on the screen yet, or gone from it
+        this.sights.delete(enemy);
+        continue;
+      }
       const sight = this.see(enemy);
-      if (this.clock - sight.since < REACT || enemy.ground || enemy.rect.bottom < 0 || enemy.size === 'boss' && enemy instanceof Rampart) continue;
+      if (this.clock - sight.since < REACT || enemy.ground || enemy.size === 'boss' && enemy instanceof Rampart) continue;
       this.add(p, (enemy.rect.w + p.rect.w) / 2 - 4, (enemy.rect.h + p.rect.h) / 2 - 4, C.CONTACT_DAMAGE / C.ORB_DAMAGE,
         (t) => enemy.pos.x + sight.vx * t, (t) => enemy.pos.y + sight.vy * t);
     }
@@ -378,7 +384,7 @@ export class Autopilot {
       if (boost && !first) continue;
       const [dx, dy] = WAYS[first];
       let toll = boost ? BOOST : 0;
-      if (first !== now) toll += dx * nowX + dy * nowY < 0 ? REVERSE : TURN;
+      if (first !== now) toll += dx * nowX + dy * nowY < 0 ? REVERSE : now ? TURN : START;
       this.start(p);
       let cost = toll, flownSteps = 0;
       for (const leg of FIRST_LEGS) {
