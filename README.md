@@ -38,11 +38,21 @@ no server beyond something that hosts files.
 | `W` `A` `S` `D` or arrow keys | Fly |
 | `Shift` | Boost while moving (uses energy) |
 | `X` or `B` | Drop a bomb: a shockwave that erases enemy shots and hits every enemy on screen |
+| `Q` | Autoplay on or off: the computer flies |
 | `P` or `Esc` | Pause |
 | Menus | Arrow keys or `W`/`S` to move, `Enter`/`Space` to choose, `Left`/`Right` to change a setting, `Esc` to go back. The mouse works too (hover and left-click; scroll over a slider). |
 
 Firing is automatic. The game pauses by itself if the tab or window loses
 focus. There are no touch controls yet, so it needs a keyboard to fly.
+
+### Autoplay
+
+With autoplay on, the computer flies and you watch. Press any key that flies the
+plane to take over at once; `X` or `B` still drops a bomb by hand. Turn it on with
+`Q`, in the pause menu, or on the Difficulty screen to start a run with it. It
+plays by your rules and only reacts to what is on the screen, so it can lose:
+it usually gets through all seven stages on Normal, and seldom on Hard. A run in which it has
+flown can't enter the high-score table or unlock stages.
 
 ## How the game plays
 
@@ -167,6 +177,7 @@ src/
   hud.ts          # Score, health bars and the console, drawn over the game
   entity.ts       # What everything that moves is built on: position, picture, hit mask, animation
   player.ts       # The player's plane
+  autopilot.ts    # Autoplay: decides which keys to hold
   shots.ts        # Everything that is fired, by the player and by enemies
   enemies.ts      # The ordinary enemies
   bosses.ts       # The six flying bosses

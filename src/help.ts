@@ -56,7 +56,7 @@ export class HowToPlay extends MenuScreen {
   private controls(p: Painter, box: Rect): void {
     const rows = [
       ['WASD', 'FLY'], ['ARROWS', 'ALSO FLY'], ['SHIFT', 'BOOST WHILE MOVING'],
-      ['X OR B', 'DROP A BOMB'], ['P OR ESC', 'PAUSE'],
+      ['X OR B', 'DROP A BOMB'], ['P OR ESC', 'PAUSE'], ['Q', 'AUTOPLAY - MOVE TO TAKE OVER'],
       ['FIRE', 'AUTOMATIC'], ['ENERGY', 'RINGS AND ENERGY PICK-UPS'], ['RINGS', 'RAISE THE MULTIPLIER'],
       ['COINS', 'SCORE AND BONUS PICKUPS'], ['BOSS', 'EVERY 5TH WAVE'],
     ];
@@ -64,7 +64,7 @@ export class HowToPlay extends MenuScreen {
     for (const [key, what] of rows) {
       p.text(key, C.TEXT_SMALL, C.HIGHLIGHT, box.left + 18, y, 'midleft');
       p.text(what, C.TEXT_TINY, C.WHITE, box.right - 18, y, 'midright');
-      y += 38;
+      y += 35;
     }
   }
 
